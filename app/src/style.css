@@ -224,6 +224,11 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; alig
 .pt-summary { font-size: 14px; color: var(--muted); }
 .pt > .stack-tight { padding-bottom: 14px; }
 .pt .actions .btn { margin-top: 0; }
+/* "Find on map": the AI's suggested point, waiting to be confirmed (R22). */
+.suggestion { padding: 10px 12px; border: 1px dashed var(--muted); }
+.suggestion .body { font-size: 15px; }
+/* A photo with no time zone: ask the person to check the time. */
+.zone-note { color: #ffc77a; }
 
 /* The trip's moments */
 .moment-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 22px; }

@@ -3,13 +3,15 @@
 // Also the "Change place or time" screen for a saved Fragment.
 import { makeFragment, SENSE_KINDS } from '../model/records.js';
 import { MOMENT_DISTANCE_METRES, distanceMetres } from '../model/moments.js';
-import { phoneOffsetMinutes, toLocalInputValue, fromLocalInputValue } from '../model/time.js';
+import { phoneOffsetMinutes, toLocalInputValue, fromLocalInputValue, normaliseTime, lastKnownZone, zoneLabel } from '../model/time.js';
 import * as db from '../store/db.js';
 import { saveFragment } from '../store/save.js';
-import { getHere, within } from '../capture/place.js';
+import { getHere, within, findPlace, confidenceWords } from '../capture/place.js';
 import { readPhotoInfo, shrinkImage } from '../capture/image.js';
-import { canRecord, startRecording, readSound, MAX_RECORDING_SECONDS } from '../capture/sound.js';
-import { h, setScreen, go, replaceWith, blobUrl } from './dom.js';
+import {
+  canRecord, startRecording, readSound, checkChosenSound, soundLength, MAX_RECORDING_SECONDS, MAX_SOUND_BYTES,
+} from '../capture/sound.js';
+import { h, setScreen, go, replaceWith, blobUrl, onLeave } from './dom.js';
 import { fragmentPreview, messageFor } from './app.js';
 
 // A short note shown once on the trip page after saving ("Saved").
@@ -26,6 +28,25 @@ const TYPES = [
 
 const tripHash = (trip) => `/trip/${encodeURIComponent(trip.id)}`;
 
+// Where to go back to after capturing or changing a Fragment: the cover, map
+// or page the person tapped Capture (or a Fragment) on. Set by the book's
+// screens; after a reload it is forgotten and the cover is used.
+let returnTo = null; // {tripId, hash}
+/** Remembers the screen to come back to (a hash like "/trip/<id>/map"). */
+export function rememberReturn(tripId, hash) {
+  const clean = String(hash || '').replace(/^#/, '');
+  returnTo = tripId && clean ? { tripId, hash: clean } : null;
+}
+/** The remembered screen for this trip, or its cover. */
+function backTo(trip) {
+  const prefix = tripHash(trip);
+  if (returnTo && returnTo.tripId === trip.id && (returnTo.hash === prefix || returnTo.hash.startsWith(`${prefix}/`))) {
+    return returnTo.hash;
+  }
+  return prefix;
+}
+const cameFromPage = (trip) => backTo(trip).startsWith(`${tripHash(trip)}/page/`);
+
 /** Where a photo or recording counts as "just taken": its own time is this recent. */
 const JUST_NOW_MS = 60 * 60 * 1000;
 
@@ -34,7 +55,7 @@ const JUST_NOW_MS = 60 * 60 * 1000;
 
 export function renderCaptureChooser(root, trip) {
   setScreen(root, h('main', { class: 'page' },
-    h('a', { class: 'back-link', href: `#${tripHash(trip)}` }, trip.name),
+    h('a', { class: 'back-link', href: `#${backTo(trip)}` }, trip.name),
     h('h1', { class: 'page-title' }, 'Capture'),
     h('p', { class: 'hint' }, 'One fragment at a time.'),
     h('ul', { class: 'type-list' },
@@ -61,9 +82,11 @@ export async function renderCapture(root, trip, type) {
   const error = h('p', { class: 'form-error', role: 'alert' });
   const status = h('p', { class: 'hint', role: 'status' });
   const save = h('button', { class: 'btn', type: 'submit' }, '');
-  const cleanup = [];
 
-  const spec = builders[type]({ where, error, status, save, cleanup });
+  // Anything the type's form must stop when the screen is left (the
+  // recorder) is registered with onLeave; it runs on every way out,
+  // including the browser's back button.
+  const spec = builders[type]({ where, error, status, save });
   save.textContent = spec.saveLabel;
 
   async function onsubmit(event) {
@@ -78,9 +101,8 @@ export async function renderCapture(root, trip, type) {
       const pt = await where.getValue();
       const fragment = makeFragment({ tripId: trip.id, type, ...fields, ...pt });
       await saveFragment(fragment);
-      cleanup.forEach((fn) => fn());
       flash = 'Saved';
-      replaceWith(tripHash(trip));
+      replaceWith(backTo(trip));
     } catch (err) {
       console.error(err);
       error.textContent = messageFor(err, 'saved', 'The fragment');
@@ -91,13 +113,12 @@ export async function renderCapture(root, trip, type) {
   }
 
   function cancel() {
-    cleanup.forEach((fn) => fn());
-    go(tripHash(trip));
+    go(backTo(trip));
   }
 
   const name = TYPES.find((t) => t.type === type).name;
   setScreen(root, h('main', { class: 'page' },
-    h('a', { class: 'back-link', href: `#${tripHash(trip)}/capture`, onclick: () => cleanup.forEach((fn) => fn()) }, 'Capture'),
+    h('a', { class: 'back-link', href: `#${tripHash(trip)}/capture` }, 'Capture'),
     h('h1', { class: 'page-title' }, name),
     h('form', { class: 'stack', onsubmit, novalidate: true },
       spec.body,
@@ -264,9 +285,11 @@ function imageForm({ where, error, status }) {
   };
 }
 
-function soundForm({ where, error, status, cleanup }) {
+function soundForm({ where, error, status }) {
   const picker = h('input', { type: 'file', accept: 'audio/*', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true', id: 'sound-file' });
   const timer = h('span', { class: 'timer', id: 'sound-timer', 'aria-live': 'off' }, '0:00');
+  // The button's label says what it does now (Record, Stop recording,
+  // Record again); it is not also a toggle with aria-pressed.
   const record = h('button', { class: 'btn btn-record', type: 'button', id: 'record', 'data-autofocus': true }, 'Record');
   const choose = h('button', { class: 'btn btn-quiet', type: 'button', id: 'choose-sound', onclick: () => picker.click() }, 'Choose a recording');
   const player = h('audio', { controls: true, class: 'player', hidden: true, 'aria-label': 'Play back the sound' });
@@ -274,6 +297,7 @@ function soundForm({ where, error, status, cleanup }) {
   let recording = null; // {stop, cancel}
   let ticker = null;
   let blob = null;
+  let left = false; // the screen has been left: nothing may start recording now
 
   const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -289,9 +313,15 @@ function soundForm({ where, error, status, cleanup }) {
     const r = recording;
     recording = null;
     record.textContent = 'Record again';
-    record.setAttribute('aria-pressed', 'false');
     status.textContent = 'Recording stopped';
     show(await r.stop());
+  }
+
+  /** Stops for good, dropping the recording (leaving the screen). */
+  function cancelRecording() {
+    clearInterval(ticker);
+    if (recording) recording.cancel();
+    recording = null;
   }
 
   record.addEventListener('click', async () => {
@@ -301,18 +331,23 @@ function soundForm({ where, error, status, cleanup }) {
       error.textContent = 'This browser cannot record. Choose a recording instead.';
       return;
     }
+    let r;
     try {
-      recording = await startRecording();
-    } catch {
-      error.textContent = 'The microphone is off for this app. Allow it in your settings, or choose a recording instead.';
+      r = await startRecording();
+    } catch (err) {
+      error.textContent = err && err.reason === 'unsupported'
+        ? 'This browser cannot record. Choose a recording instead.'
+        : 'The microphone is off for this app. Allow it in your settings, or choose a recording instead.';
       return;
     }
+    // The person left while the browser was asking for the microphone.
+    if (left || !record.isConnected) { r.cancel(); return; }
+    recording = r;
     blob = null;
     player.hidden = true;
     const started = Date.now();
     timer.textContent = '0:00';
-    record.textContent = 'Stop';
-    record.setAttribute('aria-pressed', 'true');
+    record.textContent = 'Stop recording';
     status.textContent = 'Recording';
     ticker = setInterval(() => {
       const s = Math.floor((Date.now() - started) / 1000);
@@ -325,16 +360,38 @@ function soundForm({ where, error, status, cleanup }) {
     const file = picker.files && picker.files[0];
     picker.value = '';
     if (!file) return;
-    if (recording) { recording.cancel(); recording = null; clearInterval(ticker); record.textContent = 'Record'; }
+    if (recording) { cancelRecording(); record.textContent = 'Record'; }
     error.textContent = '';
+    // Check the size and length before reading the whole file into memory.
+    const shorter = 'Choose a shorter one, or record just the part you want.';
+    if (checkChosenSound({ size: file.size, duration: null }) === 'too-big') {
+      error.textContent = `This recording is too large (over ${Math.round(MAX_SOUND_BYTES / (1024 * 1024))} MB). ${shorter}`;
+      return;
+    }
+    status.textContent = 'Checking the recording';
+    const duration = await soundLength(file);
+    if (checkChosenSound({ size: file.size, duration }) === 'too-long') {
+      status.textContent = '';
+      error.textContent = `This recording is longer than ${MAX_RECORDING_SECONDS / 60} minutes. ${shorter}`;
+      return;
+    }
     // Copy into a plain Blob: older iOS Safari cannot store File objects in IndexedDB.
     show(new Blob([await file.arrayBuffer()], { type: file.type || 'audio/mpeg' }));
     // A chosen recording: use its file date when it is older than "just now".
-    applyFileInfo(where, { time: null, lat: null, lng: null }, file);
+    applyFileInfo(where, { time: null, clockTime: null, tzOffsetMinutes: null, lat: null, lng: null }, file);
     status.textContent = 'Recording chosen';
   });
 
-  cleanup.push(() => { clearInterval(ticker); if (recording) recording.cancel(); recording = null; });
+  // Leaving the page (closing the tab, switching app on some phones): stop
+  // and keep what was recorded, and let go of the microphone.
+  const onPageHide = () => { if (recording) stop(); };
+  window.addEventListener('pagehide', onPageHide);
+  // Leaving the screen any way (Cancel, Save, a link, the back button): drop it.
+  onLeave(() => {
+    left = true;
+    window.removeEventListener('pagehide', onPageHide);
+    cancelRecording();
+  });
 
   return {
     saveLabel: 'Save sound',
@@ -358,25 +415,28 @@ function soundForm({ where, error, status, cleanup }) {
 }
 
 /**
- * Uses a file's own date and position (R4: "from the file when it has them").
- * A file that is not from just now and has no position does not get "here":
- * the person is asked where it was instead.
+ * Uses a file's own date, time zone and position (R4: "from the file when it
+ * has them"). A file with no date inside it uses its file date when that is
+ * older than "just now". A file that is not from just now and has no
+ * position does not get "here": the person is asked where it was instead.
  */
 function applyFileInfo(where, info, file) {
-  let time = info.time;
-  if (!time && file && file.lastModified && Date.now() - file.lastModified > JUST_NOW_MS) {
-    time = new Date(file.lastModified).toISOString();
+  let fileTime = null;
+  if (!info.time && !info.clockTime && file && file.lastModified && Date.now() - file.lastModified > JUST_NOW_MS) {
+    fileTime = new Date(file.lastModified).toISOString();
   }
-  const old = time && Date.now() - Date.parse(time) > JUST_NOW_MS;
-  where.setFromFile({ time, lat: info.lat, lng: info.lng, old });
+  where.setFromFile({ ...info, fileTime });
 }
+
+/** A photo whose clock time, read in the phone's zone, is this close to now was just taken here. */
+const JUST_TAKEN_MS = 10 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // Place and time: shown folded on capture screens, open on the edit screen.
 
 /**
  * @param {object} o
- * @param {object[]} o.tripFragments for place name suggestions
+ * @param {object[]} o.tripFragments for place name suggestions and the trip's last known time zone
  * @param {boolean} o.locate ask for "here" straight away
  * @param {object} [o.fragment] an existing Fragment to edit
  */
@@ -387,6 +447,7 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
     lng: fragment ? fragment.place.lng : null,
     tz,
     pending: null, // a location request still on its way
+    lookup: null,  // a "Find on map" request still on its way: {name}
   };
   const startTime = fragment ? fragment.time : new Date().toISOString();
   // The picker shows minutes only; keep the exact time (seconds) while untouched.
@@ -397,15 +458,32 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
   const name = h('input', { id: 'place-name', name: 'place-name', type: 'text', class: 'field', autocomplete: 'off', maxlength: '80', list: listId, placeholder: 'For example, Nishiki Market', 'aria-describedby': 'place-name-hint' });
   if (fragment) name.value = fragment.place.name || '';
   let nameTouched = false;
-  name.addEventListener('input', () => { nameTouched = true; refreshSummary(); });
+  name.addEventListener('input', () => { nameTouched = true; hideSuggestion(); refreshFind(); refreshSummary(); });
 
-  const time = h('input', { id: 'when', name: 'when', type: 'datetime-local', class: 'field', value: toLocalInputValue(startTime, tz), 'aria-describedby': 'when-hint' });
+  const zoneNote = h('p', { class: 'hint zone-note', id: 'zone-note', hidden: true });
+  const time = h('input', { id: 'when', name: 'when', type: 'datetime-local', class: 'field', value: toLocalInputValue(startTime, tz), 'aria-describedby': 'when-hint zone-note' });
   time.addEventListener('input', refreshSummary);
-  const zoneHint = tz === phoneOffsetMinutes() ? '' : ` Times are in the time zone it was captured in (UTC${tz >= 0 ? '+' : '-'}${Math.floor(Math.abs(tz) / 60)}${Math.abs(tz) % 60 ? `:${String(Math.abs(tz) % 60).padStart(2, '0')}` : ''}).`;
+  const zoneHint = () => (state.tz === phoneOffsetMinutes() ? '' : ` Times are in the time zone it was captured in (${zoneLabel(state.tz)}).`);
+  const whenHint = h('p', { class: 'hint', id: 'when-hint' }, `When it happened.${zoneHint()}`);
 
   const placeStatus = h('p', { class: 'hint', id: 'place-status', role: 'status' });
-  const removePoint = h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'remove-point', onclick: () => { state.lat = null; state.lng = null; showPoint(); refreshSummary(); } }, 'Remove map point');
+  const removePoint = h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'remove-point', onclick: () => { state.lat = null; state.lng = null; showPoint(); refreshFind(); refreshSummary(); } }, 'Remove map point');
   const useHere = h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'use-here', onclick: () => locateNow(true) }, 'Use my current location');
+
+  // "Find on map": only for a place name with no map point, only online, and
+  // only the name is sent (R22, ADR-0004 amendment). The answer is a suggestion.
+  const findButton = h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'find-on-map', 'aria-describedby': 'find-hint', onclick: () => findOnMap() }, 'Find on map');
+  const findHint = h('p', { class: 'hint', id: 'find-hint' }, 'Sends only the place name to the AI to find its rough spot on the map. You confirm it.');
+  const find = h('div', { class: 'stack-tight', hidden: true }, h('div', { class: 'actions' }, findButton), findHint);
+  const suggestionText = h('p', { class: 'body', id: 'suggestion-text' });
+  const suggestion = h('div', { class: 'suggestion', id: 'place-suggestion', role: 'group', 'aria-labelledby': 'suggestion-text', hidden: true },
+    suggestionText,
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn btn-small', type: 'button', id: 'use-suggestion', onclick: () => useSuggestion() }, 'Use this point'),
+      h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'reject-suggestion', onclick: () => { hideSuggestion(); placeStatus.textContent = 'Kept by its name only.'; findButton.focus(); } }, 'Not this one'),
+    ),
+  );
+  let suggested = null; // {lat, lng, confidence, displayName}
 
   const summaryText = h('span', { class: 'pt-summary' });
   const details = h('details', { class: 'pt', open: fragment ? true : null },
@@ -417,11 +495,19 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
       h('p', { class: 'hint', id: 'place-name-hint' }, 'Optional. Fragments with the same place name, close in time, form one moment.'),
       name,
       h('datalist', { id: listId }, names.map((n) => h('option', { value: n }))),
+      find,
+      suggestion,
       h('label', { class: 'label', for: 'when' }, 'Date and time'),
-      h('p', { class: 'hint', id: 'when-hint' }, `When it happened.${zoneHint}`),
+      whenHint,
+      zoneNote,
       time,
     ),
   );
+
+  function setZone(minutes) {
+    state.tz = minutes;
+    whenHint.textContent = `When it happened.${zoneHint()}`;
+  }
 
   function showPoint() {
     removePoint.hidden = state.lat == null;
@@ -432,6 +518,100 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
     const placeText = name.value.trim() || (state.pending ? 'Finding where you are' : state.lat != null ? 'Map point' : 'No place yet');
     const t = time.value ? time.value.replace('T', ' ') : '';
     summaryText.textContent = `${placeText} · ${t}`;
+  }
+
+  function refreshFind() {
+    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+    find.hidden = !(online && name.value.trim() && state.lat == null && !state.pending);
+    findButton.disabled = !!state.lookup;
+    if (!online) hideSuggestion();
+  }
+
+  function hideSuggestion() {
+    suggested = null;
+    suggestion.hidden = true;
+  }
+
+  async function findOnMap() {
+    const asked = name.value.trim();
+    if (!asked || state.lookup) return;
+    hideSuggestion();
+    state.lookup = { name: asked };
+    refreshFind();
+    findButton.textContent = 'Finding';
+    placeStatus.textContent = `Looking for ${asked} on the map`;
+    let answer;
+    let failed = false;
+    try {
+      answer = await findPlace(asked);
+    } catch (err) {
+      console.error(err);
+      failed = true;
+    }
+    state.lookup = null;
+    findButton.textContent = 'Find on map';
+    if (!details.isConnected) return;
+    refreshFind();
+    if (name.value.trim() !== asked || state.lat != null) { placeStatus.textContent = ''; return; } // changed meanwhile
+    if (failed) {
+      placeStatus.textContent = 'The map point could not be looked up just now. The place is kept by its name.';
+      return;
+    }
+    if (!answer) {
+      placeStatus.textContent = `${asked} could not be found on the map. It is kept by its name.`;
+      return;
+    }
+    suggested = answer;
+    placeStatus.textContent = '';
+    suggestionText.textContent = `Suggested: ${answer.displayName} (${answer.lat.toFixed(4)}, ${answer.lng.toFixed(4)}). ${confidenceWords(answer.confidence)}.`;
+    suggestion.hidden = false;
+    suggestion.querySelector('#use-suggestion').focus();
+  }
+
+  function useSuggestion() {
+    if (!suggested) return;
+    state.pending = null;
+    state.lat = suggested.lat;
+    state.lng = suggested.lng;
+    hideSuggestion();
+    showPoint();
+    refreshFind();
+    refreshSummary();
+    name.focus();
+  }
+
+  function askForName(message) {
+    placeStatus.textContent = message;
+    details.open = true;
+  }
+
+  function locateNow(fresh) {
+    placeStatus.textContent = 'Finding where you are';
+    hideSuggestion();
+    const p = getHere({ fresh }).then(
+      (pos) => {
+        if (state.pending !== p) return;
+        state.lat = pos.lat;
+        state.lng = pos.lng;
+        state.pending = null;
+        showPoint();
+        suggestName();
+        refreshFind();
+        refreshSummary();
+      },
+      (err) => {
+        if (state.pending !== p) return;
+        state.pending = null;
+        askForName(err.reason === 'denied'
+          ? 'Location is turned off for this app. Type the place name instead.'
+          : 'Your location could not be found. Type the place name instead.');
+        refreshFind();
+        refreshSummary();
+      },
+    );
+    state.pending = p;
+    refreshFind();
+    refreshSummary();
   }
 
   /** The nearest named place in this trip, for a fresh map point with no name. */
@@ -446,50 +626,64 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
     if (best) name.value = best.name;
   }
 
-  function askForName(message) {
-    placeStatus.textContent = message;
-    details.open = true;
-  }
-
-  function locateNow(fresh) {
-    placeStatus.textContent = 'Finding where you are';
-    const p = getHere({ fresh }).then(
-      (pos) => {
-        if (state.pending !== p) return;
-        state.lat = pos.lat;
-        state.lng = pos.lng;
-        state.pending = null;
-        showPoint();
-        suggestName();
-        refreshSummary();
-      },
-      (err) => {
-        if (state.pending !== p) return;
-        state.pending = null;
-        askForName(err.reason === 'denied'
-          ? 'Location is turned off for this app. Type the place name instead.'
-          : 'Your location could not be found. Type the place name instead.');
-        refreshSummary();
-      },
-    );
-    state.pending = p;
-    refreshSummary();
-  }
+  // Show or hide "Find on map" as the connection comes and goes.
+  window.addEventListener('online', refreshFind);
+  window.addEventListener('offline', refreshFind);
+  onLeave(() => {
+    window.removeEventListener('online', refreshFind);
+    window.removeEventListener('offline', refreshFind);
+  });
 
   if (locate) locateNow(false);
   showPoint();
+  refreshFind();
   refreshSummary();
 
   return {
     el: details,
-    /** Uses a photo's or recording's own date and position. */
-    setFromFile({ time: fileTime, lat, lng, old }) {
-      if (fileTime) { exact = fileTime; time.value = toLocalInputValue(fileTime, state.tz); }
+    /**
+     * Uses a photo's or recording's own date, time zone and position.
+     * - A time with its zone: that time, in that zone.
+     * - A clock time with no zone: kept as written and read in the trip's
+     *   last known zone (not the phone's, which may still be on home time),
+     *   with a note asking the person to check it. A photo that reads as
+     *   "just now" in the phone's zone was just taken here: the phone's zone.
+     * - Only a file date (fileTime): that moment, in the current zone.
+     */
+    setFromFile({ time: fileIso, clockTime, tzOffsetMinutes, fileTime, lat, lng }) {
+      let iso = null;
+      let note = '';
+      if (fileIso && Number.isFinite(tzOffsetMinutes)) {
+        setZone(tzOffsetMinutes);
+        iso = fileIso;
+      } else if (clockTime) {
+        const phone = phoneOffsetMinutes();
+        const asPhone = normaliseTime(clockTime, phone);
+        if (Math.abs(Date.now() - Date.parse(asPhone)) <= JUST_TAKEN_MS) {
+          setZone(phone);
+          iso = asPhone;
+        } else {
+          const tripZone = lastKnownZone(tripFragments, phone);
+          const fromTrip = tripFragments.some((f) => Number.isFinite(f.tzOffsetMinutes));
+          setZone(tripZone);
+          iso = normaliseTime(clockTime, tripZone);
+          note = `This photo does not say which time zone it was taken in, so its clock time is read in ${fromTrip ? 'the time zone of your latest fragment on this trip' : "this phone's time zone"} (${zoneLabel(tripZone)}). Check the time.`;
+        }
+      } else if (fileTime) {
+        iso = fileTime;
+      }
+      zoneNote.textContent = note;
+      zoneNote.hidden = !note;
+      if (note) details.open = true;
+      if (iso) { exact = iso; time.value = toLocalInputValue(iso, state.tz); }
+      const old = !!iso && Date.now() - Date.parse(iso) > JUST_NOW_MS;
+
       if (Number.isFinite(lat) && Number.isFinite(lng)) {
         state.pending = null;
         state.lat = lat;
         state.lng = lng;
         placeStatus.textContent = '';
+        hideSuggestion();
         showPoint();
         suggestName();
       } else if (old) {
@@ -500,6 +694,7 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
         showPoint();
         askForName('This file has no location. Type where it was, or use your current location.');
       }
+      refreshFind();
       refreshSummary();
     },
     /** {time, tzOffsetMinutes, place}. Waits briefly for a location still on its way. */
@@ -529,7 +724,7 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
 
 export async function renderEditFragment(root, trip, fragmentId) {
   const fragment = await db.getFragment(fragmentId);
-  if (!fragment || fragment.tripId !== trip.id) return replaceWith(tripHash(trip));
+  if (!fragment || fragment.tripId !== trip.id) return replaceWith(backTo(trip));
   const tripFragments = await db.listFragments(trip.id);
   const where = placeTimeEditor({ tripFragments: tripFragments.filter((f) => f.id !== fragment.id), locate: false, fragment });
   where.el.open = true;
@@ -545,8 +740,13 @@ export async function renderEditFragment(root, trip, fragmentId) {
       // Keep any fields this screen does not know about.
       const edited = { ...fragment, ...makeFragment({ ...fragment, ...pt }) };
       const saved = await saveFragment(edited);
-      flash = saved.momentId !== fragment.momentId ? 'Saved. It is now in another moment.' : 'Saved';
-      replaceWith(tripHash(trip));
+      const moved = saved.momentId !== fragment.momentId;
+      flash = !moved ? 'Saved' : cameFromPage(trip) ? 'Saved. It is now in another moment, shown here.' : 'Saved. It is now in another moment.';
+      // Back to where the person came from. From a page, that is the page of
+      // the Moment the Fragment is in now (the old page may no longer exist).
+      replaceWith(cameFromPage(trip)
+        ? `${tripHash(trip)}/page/${encodeURIComponent(saved.momentId)}`
+        : backTo(trip));
     } catch (err) {
       console.error(err);
       error.textContent = messageFor(err, 'saved', 'The change');
@@ -555,7 +755,7 @@ export async function renderEditFragment(root, trip, fragmentId) {
   }
 
   setScreen(root, h('main', { class: 'page' },
-    h('a', { class: 'back-link', href: `#${tripHash(trip)}` }, trip.name),
+    h('a', { class: 'back-link', href: `#${backTo(trip)}` }, trip.name),
     h('h1', { class: 'page-title' }, 'Change place or time'),
     h('div', { class: 'fragment-row fragment-row-static' }, fragmentPreview(fragment)),
     h('form', { class: 'stack', onsubmit, novalidate: true },
@@ -563,7 +763,7 @@ export async function renderEditFragment(root, trip, fragmentId) {
       error,
       h('div', { class: 'actions' },
         h('button', { class: 'btn', type: 'submit', id: 'save-changes' }, 'Save changes'),
-        h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => go(tripHash(trip)) }, 'Cancel'),
+        h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => go(backTo(trip)) }, 'Cancel'),
       ),
     ),
   ), 'Change place or time');

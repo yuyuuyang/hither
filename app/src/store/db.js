@@ -160,6 +160,48 @@ export const getMoment = async (id) => withMomentDefaults(await run('moments', '
 export const putMoment = (moment) => run('moments', 'readwrite', (s) => s.put(moment));
 export const deleteMoment = (id) => run('moments', 'readwrite', (s) => s.delete(id));
 
+// Saving a Fragment with its Moment (store/save.js) changes up to three stores.
+// They are written in ONE readwrite transaction, so either every change is
+// saved or none is: a Fragment can never point at a Moment that was not
+// saved, and Replies never move without their Fragment.
+
+/**
+ * Writes a set of changes in one transaction over fragments, moments and replies.
+ * @param {object} changes
+ * @param {object[]} [changes.fragments] Fragments to put
+ * @param {object[]} [changes.moments] Moment records to put
+ * @param {string[]} [changes.deleteMomentIds] Moment records to delete
+ * @param {object[]} [changes.replies] Replies to put
+ */
+export async function saveChanges({ fragments = [], moments = [], deleteMomentIds = [], replies = [] }) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    let tx;
+    try {
+      tx = db.transaction(['fragments', 'moments', 'replies'], 'readwrite');
+    } catch (err) {
+      reject(new StorageUnavailableError(err));
+      return;
+    }
+    try {
+      const f = tx.objectStore('fragments');
+      const m = tx.objectStore('moments');
+      const r = tx.objectStore('replies');
+      for (const x of moments) m.put(x);
+      for (const id of deleteMomentIds) m.delete(id);
+      for (const x of fragments) f.put(x);
+      for (const x of replies) r.put(x);
+    } catch (err) {
+      try { tx.abort(); } catch { /* already finished */ }
+      reject(err && /^Data/.test(err.name) ? err : new StorageUnavailableError(err));
+      return;
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(storageError(tx.error));
+    tx.onabort = () => reject(storageError(tx.error));
+  });
+}
+
 // Replies
 
 export const listReplies = async (tripId) =>

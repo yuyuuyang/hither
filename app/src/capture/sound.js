@@ -8,6 +8,49 @@ export const LOUDNESS_POINTS = 24;
 export const MAX_RECORDING_SECONDS = 5 * 60;
 
 /**
+ * Largest chosen recording, in bytes. Five minutes of a phone voice memo is
+ * about 2 to 5 MB; 15 MB leaves room for better quality but refuses long
+ * uncompressed files, which would also be slow to decode on a phone.
+ */
+export const MAX_SOUND_BYTES = 15 * 1024 * 1024;
+
+/**
+ * Checks a chosen recording before it is decoded. `duration` is in seconds
+ * (from the file's own header, read by an <audio> element), or null when the
+ * phone could not tell. Pure: tested in Node.
+ * @returns {null|'too-big'|'too-long'} null when it can be used
+ */
+export function checkChosenSound({ size, duration }) {
+  if (Number.isFinite(size) && size > MAX_SOUND_BYTES) return 'too-big';
+  if (Number.isFinite(duration) && duration > MAX_RECORDING_SECONDS + 0.5) return 'too-long';
+  return null;
+}
+
+/**
+ * The length of a recording from its header, without decoding it. Resolves
+ * seconds, or null if the phone cannot tell within a few seconds.
+ */
+export function soundLength(blob, timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    const audio = document.createElement('audio');
+    const url = URL.createObjectURL(blob);
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      URL.revokeObjectURL(url);
+      audio.removeAttribute('src');
+      resolve(Number.isFinite(v) ? v : null);
+    };
+    audio.preload = 'metadata';
+    audio.onloadedmetadata = () => finish(audio.duration);
+    audio.onerror = () => finish(null);
+    setTimeout(() => finish(null), timeoutMs);
+    audio.src = url;
+  });
+}
+
+/**
  * Loudness from start to end as `points` numbers from 0 to 1 (the loudest
  * part is 1). Each number is the RMS level of one equal slice of the sound,
  * averaged over the channels. Silence gives all zeros. Pure: tested in Node.
@@ -70,15 +113,26 @@ export function canRecord() {
 /**
  * Starts recording from the microphone.
  * Resolves with {stop(): Promise<Blob>, cancel()} once recording has begun.
- * Rejects if the microphone is refused or missing.
+ * Rejects if the microphone is refused or missing. If the browser gives the
+ * microphone but cannot record from it, the microphone is let go and the
+ * error has `reason: 'unsupported'`.
  */
 export async function startRecording() {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const recorder = new MediaRecorder(stream);
-  const chunks = [];
-  recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
   const releaseMic = () => stream.getTracks().forEach((t) => t.stop());
-  recorder.start();
+  const chunks = [];
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.start();
+  } catch (cause) {
+    releaseMic();
+    const err = new Error('This browser cannot record.');
+    err.reason = 'unsupported';
+    err.cause = cause;
+    throw err;
+  }
   return {
     stop() {
       return new Promise((resolve) => {
@@ -88,6 +142,8 @@ export async function startRecording() {
         };
         if (recorder.state === 'inactive') recorder.onstop();
         else recorder.stop();
+        // Let go of the microphone now, not when the last data arrives.
+        releaseMic();
       });
     },
     cancel() {

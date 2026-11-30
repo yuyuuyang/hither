@@ -4,13 +4,14 @@
 /**
  * @param {object} o
  * @param {string} [o.date] "YYYY:MM:DD HH:MM:SS"
- * @param {string} [o.offset] "+09:00"
+ * @param {string} [o.offset] "+09:00", written as OffsetTimeOriginal
+ * @param {string} [o.offsetTime] "+09:00", written as OffsetTime (the general zone tag)
  * @param {number} [o.lat] decimal degrees (negative = south)
  * @param {number} [o.lng] decimal degrees (negative = west)
  * @param {boolean} [o.bigEndian]
  * @returns {Uint8Array} SOI + APP1(EXIF). Append the rest of a JPEG after it.
  */
-export function makeExifHeader({ date, offset, lat, lng, bigEndian = false } = {}) {
+export function makeExifHeader({ date, offset, offsetTime, lat, lng, bigEndian = false } = {}) {
   const le = !bigEndian;
   const tiff = new DataView(new ArrayBuffer(1024));
   let end = 8;
@@ -41,8 +42,9 @@ export function makeExifHeader({ date, offset, lat, lng, bigEndian = false } = {
   const ifd0Entries = [];
   if (date) {
     const exifEntries = [];
-    const exif = alloc(ifdSize(offset ? 2 : 1));
+    const exif = alloc(ifdSize(1 + (offset ? 1 : 0) + (offsetTime ? 1 : 0)));
     exifEntries.push([0x9003, 2, 20, ascii(date)]);
+    if (offsetTime) exifEntries.push([0x9010, 2, 7, ascii(offsetTime)]);
     if (offset) exifEntries.push([0x9011, 2, 7, ascii(offset)]);
     writeIfd(exif, exifEntries);
     ifd0Entries.push([0x8769, 4, 1, exif]);

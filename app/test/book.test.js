@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  projectPoints, groupPlaces, layoutMap, routePath, coverColours, timeOfDay, localHour, placeLabel,
+  projectPoints, groupPlaces, layoutMap, routePath, coverColours, timeOfDay, localHour, placeLabel, spreadPoints,
   REPEAT_PLACE_METRES,
 } from '../src/model/book.js';
 
@@ -136,4 +136,49 @@ test('route path: one leg per step, and a return leg bows the other way', () => 
   // Going east the leg bows up (north); coming back west it bows down.
   const ys = [...d.matchAll(/Q[-\d.]+ ([-\d.]+)/g)].map((m) => Number(m[1]));
   assert.ok(ys[0] < 0 && ys[1] > 0, d);
+});
+
+// --- nudging overlapping places apart (44 px tap targets) -------------------
+
+const minDistance = (pts) => {
+  let m = Infinity;
+  for (let i = 0; i < pts.length; i += 1) for (let j = i + 1; j < pts.length; j += 1) m = Math.min(m, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
+  return m;
+};
+
+test('spread: places closer than the gap are nudged apart; far ones do not move', () => {
+  const opts = { minGap: 48, width: 320, height: 240 };
+  const far = [{ x: 40, y: 40 }, { x: 200, y: 150 }];
+  assert.deepEqual(spreadPoints(far, opts), far, 'nothing to do');
+  const near = spreadPoints([{ x: 150, y: 100 }, { x: 160, y: 104 }, { x: 40, y: 200 }], opts);
+  assert.ok(minDistance(near) >= 48 - 1e-6, String(minDistance(near)));
+  assert.ok(near[0].x < near[1].x, 'they keep their order east to west');
+});
+
+test('spread: points in exactly one spot are pulled apart, the same way every time', () => {
+  const opts = { minGap: 48, width: 320, height: 240 };
+  const pts = [{ x: 160, y: 120 }, { x: 160, y: 120 }, { x: 160, y: 120 }];
+  const a = spreadPoints(pts, opts);
+  assert.ok(minDistance(a) >= 48 - 1e-6, String(minDistance(a)));
+  assert.deepEqual(spreadPoints(pts, opts), a, 'deterministic');
+  assert.deepEqual(pts[0], { x: 160, y: 120 }, 'the input is not changed');
+});
+
+test('spread: nudged places stay inside the map', () => {
+  const pts = spreadPoints([{ x: 2, y: 2 }, { x: 6, y: 4 }, { x: 318, y: 238 }, { x: 316, y: 236 }], { minGap: 48, width: 320, height: 240 });
+  for (const p of pts) assert.ok(p.x >= 24 - 1e-9 && p.x <= 296 + 1e-9 && p.y >= 24 - 1e-9 && p.y <= 216 + 1e-9, JSON.stringify(p));
+  assert.ok(minDistance(pts) >= 48 - 1e-6);
+});
+
+test('layout: with minGap, every place on a crowded demo map keeps a whole tap target, and the route follows the pins', () => {
+  // Gion and a spot 200 m away: separate places, but on a city-wide map almost on top of each other.
+  const NEAR_GION = { lat: 35.0055, lng: 135.7788, name: 'Yasaka shrine' };
+  const moments = [...demo, { place: NEAR_GION }].map((m) => m);
+  const plain = layoutMap(moments, { width: 320, height: 240, padding: 30 });
+  assert.ok(minDistance(plain.places) < 44, 'without nudging two pins overlap');
+  const map = layoutMap(moments, { width: 320, height: 240, padding: 30, minGap: 48 });
+  assert.equal(map.places.length, 5);
+  assert.ok(minDistance(map.places) >= 48 - 1e-6, String(minDistance(map.places)));
+  const pinXY = new Set(map.places.map((p) => `${p.x},${p.y}`));
+  for (const r of map.route) assert.ok(pinXY.has(`${r.x},${r.y}`), 'each route point is a pin');
 });

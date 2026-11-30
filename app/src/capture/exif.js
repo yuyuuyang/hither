@@ -1,7 +1,8 @@
-// A tiny reader for the date and GPS position inside a JPEG photo (spec R4).
+// A tiny reader for the date, time zone and GPS position inside a JPEG photo
+// (spec R4).
 //
 // Photos store this in an "EXIF" block near the start of the file. We only
-// need four things from it, so this is a small hand-written reader instead of
+// need a few things from it, so this is a small hand-written reader instead of
 // a library. It never throws: anything it cannot read comes back as null.
 //
 // Note: iPhones often remove the GPS position when a photo is picked in a
@@ -13,6 +14,7 @@ const TAG_GPS_IFD = 0x8825;
 const TAG_DATETIME = 0x0132;
 const TAG_DATETIME_ORIGINAL = 0x9003;
 const TAG_DATETIME_DIGITIZED = 0x9004;
+const TAG_OFFSET_TIME = 0x9010;
 const TAG_OFFSET_TIME_ORIGINAL = 0x9011;
 const TAG_GPS_LAT_REF = 0x0001;
 const TAG_GPS_LAT = 0x0002;
@@ -21,15 +23,23 @@ const TAG_GPS_LNG = 0x0004;
 
 const TYPE_SIZES = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
 
+/** What readExif gives back when the file has nothing it can read. */
+export const NO_EXIF = Object.freeze({ time: null, clockTime: null, tzOffsetMinutes: null, lat: null, lng: null });
+
 /**
- * Reads the date and position from the start of a JPEG file.
+ * Reads the date, time zone and position from the start of a JPEG file.
  * @param {ArrayBuffer} buffer The first part of the file (128 KB is plenty).
- * @returns {{time: string|null, lat: number|null, lng: number|null}}
- *   `time` is an ISO string. When the photo has no time zone, its clock time
- *   is read as the phone's own time zone.
+ * @returns {{time: string|null, clockTime: string|null, tzOffsetMinutes: number|null, lat: number|null, lng: number|null}}
+ *   - clockTime: the time as written in the photo, with no zone
+ *     ("2026-04-03T14:05:09"), or null.
+ *   - tzOffsetMinutes: the photo's own time zone in minutes east of UTC, from
+ *     OffsetTimeOriginal, else OffsetTime; null when the photo has neither.
+ *   - time: a full UTC ISO string, only when the zone is known. Without a zone
+ *     it is null: the app decides which zone to read clockTime in (the trip's
+ *     last known zone, not the phone's; see time.js `lastKnownZone`).
  */
 export function readExif(buffer) {
-  const empty = { time: null, lat: null, lng: null };
+  const empty = { ...NO_EXIF };
   try {
     const tiff = findTiff(new DataView(buffer));
     return tiff ? readTiff(tiff) : empty;
@@ -61,23 +71,33 @@ function findTiff(view) {
 
 function readTiff(t) {
   const order = t.getUint16(0);
-  if (order !== 0x4949 && order !== 0x4d4d) return { time: null, lat: null, lng: null };
+  if (order !== 0x4949 && order !== 0x4d4d) return { ...NO_EXIF };
   const le = order === 0x4949; // "II" is little-endian, "MM" big-endian
-  if (t.getUint16(2, le) !== 42) return { time: null, lat: null, lng: null };
+  if (t.getUint16(2, le) !== 42) return { ...NO_EXIF };
 
   const ifd0 = readIfd(t, t.getUint32(4, le), le);
   const exif = ifd0[TAG_EXIF_IFD] != null ? readIfd(t, ifd0[TAG_EXIF_IFD], le) : {};
   const gps = ifd0[TAG_GPS_IFD] != null ? readIfd(t, ifd0[TAG_GPS_IFD], le) : {};
 
   const dateText = exif[TAG_DATETIME_ORIGINAL] || exif[TAG_DATETIME_DIGITIZED] || ifd0[TAG_DATETIME] || null;
-  const time = parseExifDate(dateText, exif[TAG_OFFSET_TIME_ORIGINAL]);
+  const clockTime = parseExifClock(dateText);
+  // The zone written with the original time first, then the general one.
+  let tzOffsetMinutes = parseOffset(exif[TAG_OFFSET_TIME_ORIGINAL]);
+  if (tzOffsetMinutes == null) tzOffsetMinutes = parseOffset(exif[TAG_OFFSET_TIME]);
+  const time = clockTime && tzOffsetMinutes != null ? parseExifDate(dateText, formatOffset(tzOffsetMinutes)) : null;
 
   let lat = toDegrees(gps[TAG_GPS_LAT]);
   let lng = toDegrees(gps[TAG_GPS_LNG]);
   if (lat != null && /^S/i.test(gps[TAG_GPS_LAT_REF] || '')) lat = -lat;
   if (lng != null && /^W/i.test(gps[TAG_GPS_LNG_REF] || '')) lng = -lng;
   const valid = lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
-  return { time, lat: valid ? lat : null, lng: valid ? lng : null };
+  return {
+    time,
+    clockTime,
+    tzOffsetMinutes: time ? tzOffsetMinutes : null,
+    lat: valid ? lat : null,
+    lng: valid ? lng : null,
+  };
 }
 
 /** Reads one directory of tags into {tag: value}. Only the types we need. */
@@ -127,20 +147,39 @@ function toDegrees(v) {
 }
 
 /**
- * "2026:04:03 14:05:09" (+ optional "+09:00") to an ISO string, or null.
- * Exported for tests.
+ * "2026:04:03 14:05:09" to the clock time as written, "2026-04-03T14:05:09",
+ * with no zone; null when it cannot be read. Exported for tests.
  */
-export function parseExifDate(text, offset) {
+export function parseExifClock(text) {
   const m = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(text || '');
   if (!m) return null;
   const [, y, mo, d, h, mi, s] = m.map(Number);
-  if (y < 1990 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  let date;
-  if (/^[+-]\d{2}:\d{2}$/.test(offset || '')) {
-    const pad = (x) => String(x).padStart(2, '0');
-    date = new Date(`${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(mi)}:${pad(s)}${offset}`);
-  } else {
-    date = new Date(y, mo - 1, d, h, mi, s);
-  }
+  if (y < 1990 || mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) return null;
+  return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`;
+}
+
+/** "+09:00" or "-03:30" to minutes east of UTC (540, -210); null otherwise. Exported for tests. */
+export function parseOffset(text) {
+  const m = /^([+-])(\d{2}):(\d{2})$/.exec(String(text || '').trim());
+  if (!m) return null;
+  const minutes = Number(m[2]) * 60 + Number(m[3]);
+  if (minutes > 14 * 60 || Number(m[3]) > 59) return null;
+  return m[1] === '-' ? -minutes : minutes;
+}
+
+function formatOffset(minutes) {
+  const a = Math.abs(minutes);
+  return `${minutes < 0 ? '-' : '+'}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
+}
+
+/**
+ * "2026:04:03 14:05:09" with its zone ("+09:00") to a UTC ISO string, or
+ * null. Without a valid zone it gives null: a time with no zone is not
+ * guessed here. Exported for tests.
+ */
+export function parseExifDate(text, offset) {
+  const clock = parseExifClock(text);
+  if (!clock || parseOffset(offset) == null) return null;
+  const date = new Date(`${clock}${String(offset).trim()}`);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }

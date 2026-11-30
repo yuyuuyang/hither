@@ -23,10 +23,31 @@ export function blobUrl(blob) {
   return url;
 }
 
+// Route-leave cleanup. A screen being built registers what must stop when it
+// is left (a recording, a listener) with onLeave(fn). The functions run once,
+// when the next route starts (leaveScreen, called by the router on every
+// hash change, including the browser's back button) or, at the latest, when
+// the next screen is drawn.
+let leaving = [];   // hooks of the screen on display
+let building = [];  // hooks registered while building the next screen
+export function onLeave(fn) { building.push(fn); }
+
+/** Runs the leave hooks of the screen on display. Safe to call more than once. */
+export function leaveScreen() {
+  const fns = leaving;
+  leaving = [];
+  for (const fn of fns) {
+    try { fn(); } catch (err) { console.error(err); }
+  }
+}
+
 export function setScreen(root, screen, title) {
   for (const u of shown) URL.revokeObjectURL(u);
   shown = urls;
   urls = [];
+  leaveScreen();
+  leaving = building;
+  building = [];
   root.replaceChildren(screen);
   document.title = title ? `${title} - Hither` : 'Hither';
   const focusTarget = screen.querySelector('[data-autofocus]') || screen.querySelector('h1');
@@ -34,6 +55,17 @@ export function setScreen(root, screen, title) {
     if (focusTarget.tagName === 'H1') focusTarget.setAttribute('tabindex', '-1');
     focusTarget.focus();
   }
+}
+
+/**
+ * Puts text into a live region (role="status") a moment after the screen is
+ * drawn. Screen readers announce changes to a live region that is already on
+ * the page, not text that arrives with it, and they first read the focused
+ * heading. The text is set after a short pause so it is announced.
+ */
+export function announceLater(el, text, ms = 400) {
+  if (!text) return;
+  setTimeout(() => { if (el.isConnected) el.textContent = text; }, ms);
 }
 
 export const go = (hash) => { location.hash = hash; };

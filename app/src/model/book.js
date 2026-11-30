@@ -132,16 +132,78 @@ export function groupPlaces(moments, metres = REPEAT_PLACE_METRES) {
 }
 
 /**
+ * Moves points apart so no two are closer than `minGap` (centre to centre),
+ * so every place keeps a whole tap target. Points that are already far
+ * enough apart are not moved. Each round pushes every pair that is too close
+ * apart along the line between them, half each; two points in exactly the
+ * same spot are pulled apart sideways. Points stay inside the box
+ * [minGap / 2, width - minGap / 2] x [minGap / 2, height - minGap / 2] when
+ * they can. Deterministic: the same input always gives the same picture.
+ * If there are too many places to fit, it does its best in `rounds` rounds.
+ *
+ * @param {Array<{x: number, y: number}>} points
+ * @returns {Array<{x: number, y: number}>} new points, in the same order
+ */
+export function spreadPoints(points, { minGap, width, height, rounds = 60 }) {
+  const out = points.map((p) => ({ x: p.x, y: p.y }));
+  if (!(minGap > 0) || out.length < 2) return out;
+  const half = minGap / 2;
+  const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+  const tooClose = () => {
+    for (let i = 0; i < out.length; i += 1) {
+      for (let j = i + 1; j < out.length; j += 1) {
+        if (Math.hypot(out[j].x - out[i].x, out[j].y - out[i].y) < minGap - 1e-6) return true;
+      }
+    }
+    return false;
+  };
+  if (!tooClose()) return out;
+  for (let r = 0; r < rounds; r += 1) {
+    let moved = false;
+    for (let i = 0; i < out.length; i += 1) {
+      for (let j = i + 1; j < out.length; j += 1) {
+        let dx = out[j].x - out[i].x;
+        let dy = out[j].y - out[i].y;
+        let d = Math.hypot(dx, dy);
+        if (d >= minGap - 1e-6) continue;
+        if (d < 1e-9) {
+          // Same spot: a fixed direction per pair, so the result is stable.
+          const a = (j * 2.399963) % (2 * Math.PI); // golden angle
+          dx = Math.cos(a);
+          dy = Math.sin(a);
+          d = 1;
+        }
+        // A little extra, so rounding does not leave pairs a hair too close.
+        const push = (minGap - Math.hypot(out[j].x - out[i].x, out[j].y - out[i].y)) / 2 + 0.01;
+        out[i].x -= (dx / d) * push;
+        out[i].y -= (dy / d) * push;
+        out[j].x += (dx / d) * push;
+        out[j].y += (dy / d) * push;
+        moved = true;
+      }
+    }
+    for (const p of out) {
+      if (Number.isFinite(width)) p.x = clamp(p.x, half, width - half);
+      if (Number.isFinite(height)) p.y = clamp(p.y, half, height - half);
+    }
+    if (!moved) break;
+  }
+  return out;
+}
+
+/**
  * Everything the endpaper needs to draw the map.
+ * `minGap` (drawing units): places closer than this are nudged apart (see
+ * `spreadPoints`) so each keeps a whole tap target; 0 turns it off.
  * @returns {{
  *   places: Array<{x, y, indexes: number[], stack: boolean}>,
  *   route: Array<{x, y}>,      // one point per mapped Moment, in time order
  *   unmapped: number[],        // indexes of Moments with no coordinates
  * }}
  */
-export function layoutMap(moments, { width, height, padding }) {
+export function layoutMap(moments, { width, height, padding, minGap = 0 }) {
   const places = groupPlaces(moments);
-  const xy = projectPoints(places, { width, height, padding });
+  const xy = spreadPoints(projectPoints(places, { width, height, padding }), { minGap, width, height });
   const placeOf = new Map();
   places.forEach((p, pi) => p.indexes.forEach((i) => placeOf.set(i, pi)));
   const route = [];

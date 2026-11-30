@@ -16,9 +16,9 @@ The app is called **Hither** (an old word for "to here": moments travelling back
 | `src/ui/book.js` | The trip's book: its cover, the map endpaper with the contents, and the pages. |
 | `src/ui/capture.js` | Capture: the five Fragment types, place and time, and "Change place or time". |
 | `src/ui/dom.js` | Small helpers the screens share. |
-| `src/capture/` | Capture helpers: photo date and GPS (`exif.js`), shrinking photos (`image.js`), recording and loudness (`sound.js`), the phone's position (`place.js`). |
+| `src/capture/` | Capture helpers: photo date, time zone and GPS (`exif.js`), shrinking photos (`image.js`), recording, loudness and the limits on chosen recordings (`sound.js`), the phone's position and "Find on map" (`place.js`). |
 | `src/store/db.js` | Saving on the phone (IndexedDB): Trips, Fragments (with their AI result), Moments and Replies. |
-| `src/store/save.js` | Saves a Fragment and gives it its Moment. |
+| `src/store/save.js` | Saves a Fragment and gives it its Moment, in one storage transaction. |
 | `src/model/records.js` | The shape of a Trip, a Fragment, a Moment and a Reply. |
 | `src/model/moments.js` | The rule that groups Fragments into Moments (see "Moments" below). |
 | `src/model/time.js` | Times and time zones for Fragments. |
@@ -29,7 +29,7 @@ The app is called **Hither** (an old word for "to here": moments travelling back
 | `src/style.css` | Colours and type from the 3D postcard prototype. |
 | `src/lib/papercraft/` | The papercraft kit, copied from `.claude/skills/papercraft/assets/lib/`, with its MIT `LICENSE`. Keep the licence file with the code. |
 | `src/kit-check.js` | A small check that three.js and the kit load. |
-| `api/read.js` | The AI server function (`POST /api/read`, run by Vercel): sends one text or image Fragment to Claude and returns its visual settings. |
+| `api/read.js` | The AI server function (`POST /api/read`, run by Vercel): sends one text or image Fragment to Claude and returns its visual settings; also finds the rough map point of a place name ("Find on map"). |
 | `vercel.json` | Tells Vercel how to build and where the built site is. |
 | `public/` | Files copied as-is into the site (tab icon, home-screen icons, manifest). |
 
@@ -76,12 +76,13 @@ curl -s -X POST http://localhost:3000/api/read \
 
 | Field | When | Value |
 |---|---|---|
-| `type` | always | `reflection`, `quote`, `sense` or `image`. Anything else (a sound, a Reply) is refused with a 400. |
+| `type` | always | `reflection`, `quote`, `sense`, `image` or `place`. Anything else (a sound, a Reply) is refused with a 400. |
 | `text` | text types | The words, up to 4000 characters. |
 | `senseKind` | `sense` (optional) | `smell`, `taste`, `touch` or `temperature`. |
 | `imageKind` | `image` | `scene` (the default) or `object`. |
 | `imageBase64` | `image` | The shrunk image as base64 (a `data:` URL also works), up to 3 MB. |
 | `mediaType` | `image` | `image/jpeg`, `image/png`, `image/webp` or `image/gif`. |
+| `name` | `place` | A place name, up to 200 characters. Only the name is sent on; any other field is ignored. |
 
 **What you get back** (JSON, checked before it is sent):
 `mood` (one or two words), `warmth` and `energy` (0 to 1), `conditions` (from
@@ -90,6 +91,18 @@ novelty, autonomy, openness, slowness, challenge, connection, solitude, calm),
 sentence used as alt text, otherwise `null`) and `objectText` (objects only:
 `{ place, date }` as written on the object, each `null` if not there; `null`
 when nothing is written or it is not an object).
+
+For `place` you get instead: `lat` (-90 to 90), `lng` (-180 to 180),
+`confidence` (0 to 1) and `displayName` (for example "Nishiki Market, Kyoto,
+Japan"). A name the AI cannot place gives `lat`, `lng` and `displayName` as
+`null` and `confidence` 0. The app shows a found point as a suggestion that
+the person confirms (spec R22, ADR-0004 amendment of 2026-11-30).
+
+```bash
+curl -s -X POST http://localhost:3000/api/read \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"place","name":"Nishiki Market"}'
+```
 
 **Errors** come back as `{ "error": "plain message" }` with a status: 400 bad
 input, 403 called from another website (browsers say where a request comes
@@ -126,12 +139,33 @@ This uses Node's built-in test runner; nothing extra to install.
 
 On a trip's cover, map or pages, tap **Capture**, pick one of the five types (Image, Sound,
 Quote, Reflection, Sense note), then tap the one Save button. You go straight
-back to the trip's cover, which says "Saved".
+back to the cover, map or page you came from, which says "Saved" (filled in
+a moment after the page is drawn, so screen readers announce it). After a
+reload the app no longer knows where you came from and uses the cover.
 
 - Place and time are filled in for you: from the photo when it has them
   (date and GPS inside the file; iPhones often remove the GPS), otherwise here
   and now. Open "Place and time" to change them. If location is turned off,
   type the place name.
+- **Photo time zones.** A photo's time zone is read from the file
+  (OffsetTimeOriginal, else OffsetTime) and kept with the fragment. A photo
+  with no zone keeps its clock time as written and reads it in the trip's
+  last known zone (the zone of its latest fragment), not the phone's, which
+  may still be on home time. The place-and-time panel opens with a note
+  asking you to check the time. (One exception: a photo whose clock time,
+  read in the phone's zone, is within 10 minutes of now was just taken here
+  and uses the phone's zone.)
+- **Find on map.** A place typed by name, with no map point, shows a "Find on
+  map" button when the phone is online. It sends only the name to
+  `/api/read` and shows the rough point it gets back as a suggestion: "Use
+  this point" or "Not this one". Under `npm run dev` there is no `/api/read`,
+  so it says the point could not be looked up; use `vercel dev` to try it.
+- **Recording.** Leaving the sound screen any way (Cancel, Save, a link, the
+  browser's back button) stops the recording and lets go of the microphone;
+  so does leaving the page (`pagehide`), which keeps what was recorded. A
+  browser that gives the microphone but cannot record says "This browser
+  cannot record". Chosen recordings over 5 minutes or 15 MB are refused before
+  they are read.
 - Photos are shrunk on the phone to 1600 px on the long side (JPEG, quality
   0.85) before saving.
 - Sounds keep 24 loudness values, read once at save, for the sound leaf on
@@ -139,7 +173,10 @@ back to the trip's cover, which says "Saved".
 - Location needs https (or `localhost`). On `npm run dev -- --host` over plain
   http, a phone will not give its position, so the app asks for the place name.
 - Tap any fragment on a page of the book to change its place or time. Saving runs
-  the grouping rule again for that fragment, so it can move to another Moment.
+  the grouping rule again for that fragment, so it can move to another Moment;
+  you then land on the page of the Moment it is in now. Replies about that
+  fragment move with it; if it was the old Moment's main item, the old Moment
+  has no main item until one is chosen again.
 
 ## Moments: how fragments are grouped
 
@@ -161,6 +198,16 @@ the spec really means "more than 60 minutes later". Places without map
 coordinates count as the same when their names match. A Fragment with no
 place at all joins on time alone, and never decides what joins next.
 
+Saving writes the Fragment, its Moment record and any Replies that move in
+one IndexedDB transaction (`db.saveChanges`), so a failed save changes
+nothing. Fragments saved before Moments were stored get a Moment the first
+time their trip is opened; a new one takes the id of its first Fragment (as
+ticket 02's Replies expect).
+
+**Known limit:** removing or moving a Fragment that was the only link between
+two parts of a Moment (say, the middle of a walk) does not split the Moment.
+The others keep their stored Moment, so their Replies stay put.
+
 ## The book
 
 Opening a trip shows its book (`src/ui/book.js`):
@@ -174,7 +221,9 @@ Opening a trip shows its book (`src/ui/book.js`):
   each step bows slightly so a there-and-back trip shows as two lines.
   Moments within 150 m of each other (`REPEAT_PLACE_METRES`) are one place;
   a place visited more than once is a small stack of cards that lists its
-  visits when tapped. Moments with no map position are in the contents only,
+  visits when tapped. Places that would be drawn on top of each other are
+  nudged apart (`spreadPoints`, 48 drawing units, at least 44 px on a phone)
+  so each keeps a whole tap target; the dashed Route follows the nudged pins. Moments with no map position are in the contents only,
   and the small print says so. Below the map is the numbered contents.
 - **Pages** (`#/trip/<id>/page/<momentId>`): one per Moment in Route order.
   Swipe sideways or use Previous and Next. For now each page is a plain

@@ -1,6 +1,6 @@
 // Image fragments: read the photo's date and position, then shrink it on the
 // phone before saving (ADR-0003: keep photos small).
-import { readExif } from './exif.js';
+import { readExif, NO_EXIF } from './exif.js';
 
 /** Longest side of a saved image, in pixels. */
 export const MAX_IMAGE_SIDE = 1600;
@@ -8,14 +8,14 @@ export const MAX_IMAGE_SIDE = 1600;
 export const JPEG_QUALITY = 0.85;
 
 /**
- * Reads what the photo knows about itself. Never throws.
- * @returns {Promise<{time: string|null, lat: number|null, lng: number|null}>}
+ * Reads what the photo knows about itself (see exif.js `readExif`). Never throws.
+ * @returns {Promise<{time: string|null, clockTime: string|null, tzOffsetMinutes: number|null, lat: number|null, lng: number|null}>}
  */
 export async function readPhotoInfo(file) {
   try {
     return readExif(await file.slice(0, 256 * 1024).arrayBuffer());
   } catch {
-    return { time: null, lat: null, lng: null };
+    return { ...NO_EXIF };
   }
 }
 

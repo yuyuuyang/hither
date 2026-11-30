@@ -9,14 +9,18 @@ import { formatInZone } from '../model/time.js';
 import { coverColours, layoutMap, routePath, timeOfDay, localHour, placeLabel, hasCoords } from '../model/book.js';
 import * as db from '../store/db.js';
 import { assignMissingMoments } from '../store/save.js';
-import { h, setScreen, go, replaceWith, count } from './dom.js';
+import { h, setScreen, go, replaceWith, count, announceLater } from './dom.js';
 import { fragmentPreview } from './app.js';
-import { takeFlash } from './capture.js';
+import { takeFlash, rememberReturn } from './capture.js';
 
 // The map's drawing size (SVG units); it is scaled to the page width.
 const MAP_W = 320;
 const MAP_H = 240;
 const MAP_PAD = 30;
+// Places closer than this (in drawing units) are nudged apart so each keeps
+// its 44 px tap target. The map is drawn at least about 300 px wide on a
+// phone, where one unit is a little under 1 px, so 48 units is at least 44 px.
+const MAP_PIN_GAP = 48;
 
 const tripHash = (trip) => `/trip/${encodeURIComponent(trip.id)}`;
 const pageHash = (trip, moment) => `${tripHash(trip)}/page/${encodeURIComponent(moment.id)}`;
@@ -32,8 +36,23 @@ async function loadMoments(trip) {
 function captureButton(trip) {
   return h('button', {
     class: 'btn btn-capture', type: 'button', id: 'capture',
-    onclick: () => go(`${tripHash(trip)}/capture`),
+    onclick: () => {
+      // Come back to this cover, map or page after saving.
+      rememberReturn(trip.id, location.hash);
+      go(`${tripHash(trip)}/capture`);
+    },
   }, 'Capture');
+}
+
+/**
+ * The "Saved" note after capturing or changing a Fragment. It is an empty
+ * live region when the screen is drawn and is filled a moment later, so
+ * screen readers announce it.
+ */
+function flashNote() {
+  const el = h('p', { class: 'flash', role: 'status' });
+  announceLater(el, takeFlash());
+  return el;
 }
 
 /** "3 April, afternoon", in the Moment's own time zone. */
@@ -59,11 +78,10 @@ export async function renderCover(root, trip) {
   const moments = await loadMoments(trip);
   const fragmentCount = moments.reduce((s, m) => s + m.fragments.length, 0);
   const colours = coverColours(trip.id);
-  const flash = takeFlash();
 
   setScreen(root, h('main', { class: 'page book' },
     h('a', { class: 'back-link', href: '#/' }, 'All trips'),
-    h('p', { class: 'flash', role: 'status' }, flash || ''),
+    flashNote(),
     h('div', {
       class: 'cover',
       style: `--cover:${colours.cover};--band:${colours.band}`,
@@ -85,10 +103,11 @@ export async function renderCover(root, trip) {
 
 export async function renderEndpaper(root, trip) {
   const moments = await loadMoments(trip);
-  const map = layoutMap(moments, { width: MAP_W, height: MAP_H, padding: MAP_PAD });
+  const map = layoutMap(moments, { width: MAP_W, height: MAP_H, padding: MAP_PAD, minGap: MAP_PIN_GAP });
 
   setScreen(root, h('main', { class: 'page book' },
     h('a', { class: 'back-link', href: `#${tripHash(trip)}` }, 'Cover'),
+    flashNote(),
     h('div', { class: 'endpaper' },
       h('h1', { class: 'endpaper-title' }, trip.name),
       moments.length
@@ -257,6 +276,7 @@ export async function renderPages(root, trip, momentId) {
 
   setScreen(root, h('main', { class: 'page book book-pages' },
     h('a', { class: 'back-link', href: `#${tripHash(trip)}/map` }, 'Map and contents'),
+    flashNote(),
     h('h1', { class: 'pages-title' }, trip.name),
     counter,
     track,
@@ -277,7 +297,10 @@ function bookPage(trip, moment, i, total) {
       h('p', { class: 'sheet-when' }, `${whenLong(moment)} · ${count(moment.fragments.length, 'fragment')}`),
       h('ul', { class: 'fragment-list sheet-fragments', 'aria-label': `Fragments at ${placeLabel(moment.place)}` },
         moment.fragments.map((f) => h('li', {},
-          h('a', { class: 'fragment-row', href: `#${tripHash(trip)}/fragment/${encodeURIComponent(f.id)}` },
+          h('a', {
+            class: 'fragment-row', href: `#${tripHash(trip)}/fragment/${encodeURIComponent(f.id)}`,
+            onclick: () => rememberReturn(trip.id, pageHash(trip, moment)),
+          },
             fragmentPreview(f),
             h('span', { class: 'fragment-edit' }, 'Change place or time'),
           ),

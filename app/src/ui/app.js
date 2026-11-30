@@ -11,7 +11,7 @@
 //   #/trip/<id>/fragment/<fid>    change a Fragment's place or time
 import { makeTrip } from '../model/records.js';
 import * as db from '../store/db.js';
-import { h, setScreen, go, blobUrl } from './dom.js';
+import { h, setScreen, go, blobUrl, leaveScreen } from './dom.js';
 import { renderCaptureChooser, renderCapture, renderEditFragment } from './capture.js';
 import { renderCover, renderEndpaper, renderPages } from './book.js';
 
@@ -28,6 +28,9 @@ export function startApp(root) {
 }
 
 async function route(root) {
+  // Stop whatever the screen being left was doing (a recording) straight away,
+  // before the next screen loads.
+  leaveScreen();
   const hash = location.hash.replace(/^#/, '') || '/';
   if (!(await db.storageWorks())) return renderStorageProblem(root);
   if (hash === '/new') return renderNewTrip(root);

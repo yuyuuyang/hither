@@ -13,6 +13,32 @@ export function phoneOffsetMinutes(date = new Date()) {
 }
 
 /**
+ * The time zone a trip was last known to be in: the zone of its most recent
+ * Fragment (latest `time`) that has one, or `fallback` when none has. Used
+ * for a photo whose file gives a clock time but no zone: during a trip the
+ * phone may still be on home time, so the trip's own zone is a better guess.
+ * @param {object[]} tripFragments
+ * @param {number} fallback minutes east of UTC (the phone's zone)
+ */
+export function lastKnownZone(tripFragments, fallback = phoneOffsetMinutes()) {
+  let best = null;
+  for (const f of tripFragments || []) {
+    if (!f || !Number.isFinite(f.tzOffsetMinutes)) continue;
+    const t = Date.parse(f.time);
+    if (!Number.isFinite(t)) continue;
+    if (!best || t > best.t) best = { t, tz: f.tzOffsetMinutes };
+  }
+  return best ? best.tz : fallback;
+}
+
+/** "UTC+9", "UTC-3:30", "UTC+0" for minutes east of UTC. */
+export function zoneLabel(tzOffsetMinutes) {
+  const a = Math.abs(tzOffsetMinutes);
+  const mins = a % 60 ? `:${String(a % 60).padStart(2, '0')}` : '';
+  return `UTC${tzOffsetMinutes < 0 ? '-' : '+'}${Math.floor(a / 60)}${mins}`;
+}
+
+/**
  * Any time the app is given, as a full UTC ISO string.
  * A clock time with no zone ("2026-04-03T14:00") is read in `tzOffsetMinutes`
  * when given, otherwise in the phone's zone. Throws on a time it cannot read.
