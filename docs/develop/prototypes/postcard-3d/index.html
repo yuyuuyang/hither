@@ -1,0 +1,226 @@
+<title>Pottery Studio Postcard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* A postcard resting on a table. The 3D scene lives behind the framed picture; tap the picture to go in
+     (the window grows to the screen and the moment pops up), tap again to step back out. Flip turns the card over.
+     A = landscape like a classic postcard (tap the message side to read it larger); B = portrait. Single dark look. */
+  :root {
+    --table: #1b1a1e; --cream: #efe6d2; --paper: #f3ebd9; --print: #3b5f9c; --pencil: #77706a; --hand: #4a3527; --now: #26406e;
+    --stamp-bg: #8fa9b9; --post: #6b3550; --muted: #b9b2a3;
+    --serif: Georgia, 'Times New Roman', serif; --sans: Inter, -apple-system, 'Segoe UI', Arial, sans-serif;
+    --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .6' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .24 0 0 0 0 .15 .4 0 0 0 -.16'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+    --pull: 650ms; --turn: 850ms; --zoom: 600ms;
+    /* card rectangle, set from script: left, top, width, height, right gap, bottom gap, margins */
+    --cl: 20px; --ct: 200px; --cw: 340px; --ch: 227px; --cr: 20px; --cb: 200px; --m: 14px; --mb: 26px;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body { margin: 0; overflow: hidden; background: var(--table); color: var(--cream); font-family: var(--sans); }
+
+  .table { position: fixed; inset: 0; perspective: 1600px; background: radial-gradient(110% 80% at 50% 45%, #2b2729 0%, var(--table) 72%); }
+  .zoomer { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform var(--zoom) cubic-bezier(.65, 0, .35, 1); }
+  .postcard { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform var(--turn) cubic-bezier(.3, .1, .2, 1); }
+  .rest .postcard { transform: rotate(-1.6deg); }
+  .turned .postcard { transform: rotate(1.2deg) rotateY(180deg); }
+  .zoomed .postcard { transform: rotateY(180deg); }
+
+  .face { position: absolute; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  #front { inset: 0; clip-path: inset(0 0 0 0 round 0); transition: clip-path var(--pull) cubic-bezier(.65, 0, .35, 1); }
+  #front canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .rest #front, .turned #front, .zoomed #front { clip-path: inset(var(--ct) var(--cr) var(--cb) var(--cl)); }
+
+  /* the card's paper around the picture: cream margin, thin printed line, pencil caption */
+  .frame { left: var(--cl); top: var(--ct); width: var(--cw); height: var(--ch); box-sizing: border-box; pointer-events: none;
+    padding: var(--m) var(--m) var(--mb); background: var(--fibre), var(--paper);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    opacity: 0; transition: opacity calc(var(--pull) * .5) ease; }
+  .line { left: calc(var(--cl) + var(--m)); top: calc(var(--ct) + var(--m)); width: calc(var(--cw) - 2 * var(--m)); height: calc(var(--ch) - var(--m) - var(--mb));
+    box-shadow: 0 0 0 1px rgb(59 95 156 / .75); pointer-events: none; opacity: 0; transition: opacity calc(var(--pull) * .5) ease; }
+  .caption { left: calc(var(--cl) + var(--m)); width: calc(var(--cw) - 2 * var(--m)); top: calc(var(--ct) + var(--ch) - var(--mb)); height: var(--mb);
+    display: flex; justify-content: space-between; align-items: center; font: italic calc(var(--cw) * .03) var(--serif); color: var(--pencil);
+    pointer-events: none; opacity: 0; transition: opacity calc(var(--pull) * .5) ease; }
+  .rim { left: var(--cl); top: var(--ct); width: var(--cw); height: var(--ch); pointer-events: none;
+    box-shadow: inset 1px 1px 0 rgb(255 250 236 / .6), 0 0 0 1px rgb(58 42 31 / .55), 1px 2px 0 1px #c9b893, 3px 6px 6px rgb(0 0 0 / .45), 16px 26px 48px rgb(0 0 0 / .5);
+    opacity: 0; transition: opacity calc(var(--pull) * .5) ease; }
+  .rest .frame, .rest .line, .rest .caption, .rest .rim, .turned .rim, .zoomed .rim { opacity: 1; transition-delay: calc(var(--pull) * .5); }
+
+  /* BACK: the classic divided back */
+  .back { left: var(--cl); top: var(--ct); width: var(--cw); height: var(--ch); transform: rotateY(180deg); box-sizing: border-box;
+    background: var(--fibre), var(--paper); color: var(--hand); display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); column-gap: calc(var(--cw) * .03);
+    padding: calc(var(--cw) * .04); font-size: calc(var(--cw) * .028); overflow: hidden; }
+  .print { color: var(--print); font-family: var(--sans); text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
+  .tiny { font-size: .62em; }
+  .msg { display: flex; flex-direction: column; gap: .5em; min-width: 0; }
+  .msg .then { font: 1.12em/1.45 var(--serif); margin: 0; color: var(--hand); }
+  .msg .when { font-size: .82em; color: var(--pencil); }
+  .msg .now { font: italic 1.12em/1.45 var(--serif); margin: 0; color: var(--now); }
+  .msg .when.now-when { color: var(--now); font-weight: 600; }
+  .msg hr { border: 0; border-top: 1px dashed #b8aa86; margin: .2em 0; }
+  .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5em; margin-top: auto; }
+  .choice { min-height: 2.8em; border-radius: 0; border: 1px solid var(--now); background: transparent; color: var(--now); font: 500 .85em var(--sans); padding: .3em .4em; }
+  .choice.quiet { border-color: #7a7060; color: #4a4238; }
+  .divider { background: var(--print); opacity: .8; position: relative; }
+  .divider span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(180deg); writing-mode: vertical-rl; white-space: nowrap;
+    background: var(--paper); padding: .6em 0; font: 600 .5em var(--sans); letter-spacing: .3em; color: var(--print); }
+  .addr { position: relative; display: flex; flex-direction: column; min-width: 0; }
+  .addr .head { font: 1.9em var(--serif); color: var(--print); letter-spacing: .02em; margin-top: 1.1em; }
+  .addr .sub { margin-top: .4em; }
+  .addr .lines { margin-top: auto; display: flex; flex-direction: column; gap: 1.7em; padding-bottom: .6em; }
+  .addr .lines i { display: block; border-bottom: 1px solid rgb(59 95 156 / .7); min-height: 1.3em; }
+  .addr .lines .to { font: italic 1.05em/1.3 var(--serif); color: var(--now); padding-left: .3em; }
+  .stamp { position: absolute; top: 0; right: 0; width: 24%; aspect-ratio: .82; background: var(--stamp-bg); padding: 4%; box-sizing: border-box;
+    outline: 3px dotted var(--paper); outline-offset: -1px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+  .stamp svg { width: 90%; height: auto; }
+  .stamp b { font: 700 .55em var(--sans); letter-spacing: .14em; color: #f2ecdc; }
+  .postmark { position: absolute; top: 4%; right: 14%; width: 30%; aspect-ratio: 1; transform: rotate(-14deg); pointer-events: none; overflow: visible; }
+
+  /* B: portrait card, back stacked (message above, address below) */
+  .portrait .back { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 1px auto; row-gap: calc(var(--cw) * .04); font-size: calc(var(--cw) * .038); }
+  .portrait .divider span { writing-mode: horizontal-tb; transform: translate(-50%, -50%); padding: 0 .6em; }
+  .portrait .addr { min-height: 38%; }
+  .portrait .addr .head { margin-top: .2em; }
+  .portrait .stamp { width: 22%; }
+
+  /* chrome */
+  .bar { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 12px); padding-bottom: 12px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
+  .bar b { font-family: var(--serif); font-weight: 600; font-size: 17px; }
+  .seg { pointer-events: auto; display: flex; border: 1.5px solid var(--cream); border-radius: 4px; overflow: hidden; }
+  .seg button { min-height: 40px; padding: 0 12px; border: 0; background: transparent; color: var(--cream); font: 600 12px var(--sans); letter-spacing: .04em; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--cream); color: var(--table); }
+  .foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); padding-top: 20px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
+  .hint { font-family: var(--serif); font-style: italic; font-size: 15px; color: var(--cream); }
+  .btn { pointer-events: auto; min-height: 44px; padding: 0 18px; border-radius: 4px; border: 1.5px solid var(--cream); background: transparent; color: var(--cream);
+    font: 600 13px var(--sans); letter-spacing: .06em; cursor: pointer; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn:focus-visible, .seg button:focus-visible { outline: 2px dashed #ffc77a; outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { :root { --pull: 1ms; --turn: 1ms; --zoom: 1ms; } }
+</style>
+
+<div class="table rest" id="table">
+  <div class="zoomer" id="zoomer">
+    <div class="postcard">
+      <div class="face" id="front" aria-label="Postcard front: the pottery studio. Tap the picture to go into it."></div>
+      <div class="face rim" aria-hidden="true"></div>
+      <div class="face frame" aria-hidden="true"></div>
+      <div class="face line" aria-hidden="true"></div>
+      <div class="face caption" aria-hidden="true"><span>Pottery studio, Kyoto</span><span>14 Oct · dusk</span></div>
+
+      <section class="face back" id="back" aria-label="Postcard back" inert>
+        <div class="msg">
+          <span class="print tiny">This space for writing messages.</span>
+          <p class="then">[Your reflection from that afternoon, written on the trip.]</p>
+          <span class="when">14 Oct, 5:52 pm</span>
+          <hr>
+          <p class="now">[What you write back tonight, from who you are now.]</p>
+          <span class="when now-when">30 Nov, 11:14 pm</span>
+          <div class="choices">
+            <button class="choice" type="button">Take one thing into this week</button>
+            <button class="choice quiet" type="button">Just remembering is enough</button>
+          </div>
+        </div>
+        <div class="divider" aria-hidden="true"><span>POTTERY STUDIO · KYOTO</span></div>
+        <div class="addr">
+          <div class="stamp" aria-hidden="true">
+            <svg viewBox="0 0 40 40"><path d="M8 30h24l-3-12H11z" fill="#efe6d2" stroke="#2f4a5c" stroke-width="1.2"></path><path d="M12 18q8 3 16 0" stroke="#2f4a5c" stroke-width="1" fill="none"></path><path d="M20 6c6 4 6 9 0 12c-6-3-6-8 0-12z" fill="#5f7a4e"></path></svg>
+            <b>JAPAN</b>
+          </div>
+          <svg class="postmark" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="#6b3550" stroke-width="2.4" opacity=".8"><circle cx="50" cy="50" r="44"></circle><circle cx="50" cy="50" r="31"></circle></g>
+            <g fill="#6b3550" opacity=".85" font-family="Georgia, serif" text-anchor="middle"><text x="50" y="46" font-size="13" font-weight="700">KYOTO</text><text x="50" y="62" font-size="11">14.10</text></g>
+            <g stroke="#6b3550" stroke-width="2.2" fill="none" opacity=".7"><path d="M96 38q8 4 16 0t16 0"></path><path d="M96 50q8 4 16 0t16 0"></path><path d="M96 62q8 4 16 0t16 0"></path></g></svg>
+          <span class="head">POST CARD</span>
+          <span class="print tiny sub">This space for address only.</span>
+          <div class="lines"><i class="to">To: me, now</i><i class="to" id="arrived"></i><i></i><i></i></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="bar" data-ui>
+  <b>Pottery studio</b>
+  <div class="seg" role="group" aria-label="Card shape">
+    <button type="button" id="modeA" aria-pressed="true" data-ui>A · Landscape</button>
+    <button type="button" id="modeB" aria-pressed="false" data-ui>B · Portrait</button>
+  </div>
+</div>
+<div class="foot" data-ui>
+  <span class="hint" id="hint">Tap the picture to go in</span>
+  <button class="btn" id="flip" type="button" data-ui>Flip</button>
+</div>
+
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "./" } }</script>
+<script type="module" src="./scene.js"></script>
+<script>
+  const table = document.getElementById('table'), zoomer = document.getElementById('zoomer'), back = document.getElementById('back'), front = document.getElementById('front');
+  const flip = document.getElementById('flip'), hint = document.getElementById('hint'), modeA = document.getElementById('modeA'), modeB = document.getElementById('modeB');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const root = document.documentElement.style;
+  const ms = (name) => reduced ? 0 : parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
+  const wait = (t) => new Promise((r) => setTimeout(r, t));
+  let mode = 'A', state = 'rest', busy = false, rect = { l: 0, t: 0, w: 0, h: 0 };
+
+  function layout() {
+    const W = innerWidth, H = innerHeight, top = 70, bottom = 80, availH = H - top - bottom;
+    let w, h;
+    if (mode === 'A') { w = Math.min(W * 0.9, 620, availH * 1.5); h = w / 1.5; }
+    else { h = Math.min(availH * 0.96, 760); w = Math.min(h / 1.5, W * 0.88); h = w * 1.5; }
+    const l = (W - w) / 2, t = top + (availH - h) / 2;
+    rect = { l, t, w, h };
+    const m = w * (mode === 'A' ? 0.045 : 0.05), mb = m * 2;
+    Object.entries({ '--cl': l, '--ct': t, '--cw': w, '--ch': h, '--cr': W - l - w, '--cb': H - t - h, '--m': m, '--mb': mb })
+      .forEach(([k, v]) => root.setProperty(k, v.toFixed(1) + 'px'));
+    if (state === 'zoomed') zoomTransform();
+  }
+  function zoomTransform() {
+    // the message half of the landscape back fills the screen: scale about its centre, move that centre to the screen's
+    const W = innerWidth, H = innerHeight, cx = rect.l + rect.w / 4, cy = rect.t + rect.h / 2;
+    const z = Math.min((W * 0.94) / (rect.w / 2), (H * 0.78) / rect.h);
+    zoomer.style.transformOrigin = `${cx}px ${cy}px`;
+    zoomer.style.transform = `translate(${W / 2 - cx}px, ${H / 2 - cy}px) scale(${z})`;
+  }
+  const setHint = () => { hint.textContent = ({ rest: 'Tap the picture to go in', inside: 'Tap to step back out', turned: mode === 'A' ? 'Tap the message side to read it' : 'Then above, now below', zoomed: 'Tap to put it back' })[state]; };
+  const setState = (s) => { state = s; table.className = 'table ' + (s === 'inside' ? 'inside' : s) + (mode === 'B' ? ' portrait' : ''); setHint(); };
+
+  async function goIn() { setState('inside'); await wait(ms('--pull')); window.CARD?.toggle(true); }
+  async function stepOut() { window.CARD?.toggle(false); hint.textContent = 'Pressing it flat'; await wait(reduced ? 0 : 1100); setState('rest'); await wait(ms('--pull')); }
+  const arrived = document.getElementById('arrived');
+  const stampNow = () => { const d = new Date(); arrived.textContent = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase(); };
+  async function turnOver() { if (state === 'inside') await stepOut(); stampNow(); setState('turned'); await wait(ms('--turn')); back.inert = false; front.inert = true; }
+  async function turnBack() { if (state === 'zoomed') await unzoom(); back.inert = true; front.inert = false; setState('rest'); await wait(ms('--turn')); }
+  async function zoom() { setState('zoomed'); zoomTransform(); await wait(ms('--zoom')); }
+  async function unzoom() { zoomer.style.transform = ''; await wait(ms('--zoom')); setState('turned'); }
+
+  const run = async (fn) => { if (busy) return; busy = true; flip.disabled = true; try { await fn(); } finally { busy = false; flip.disabled = false; flip.textContent = (state === 'turned' || state === 'zoomed') ? 'Back to the front' : 'Flip'; } };
+  flip.addEventListener('click', () => run(() => (state === 'turned' || state === 'zoomed') ? turnBack() : turnOver()));
+
+  let down = null;
+  addEventListener('pointerdown', (e) => { down = (e.target.closest && e.target.closest('[data-ui], button')) ? null : [e.clientX, e.clientY]; });
+  addEventListener('pointerup', (e) => {
+    if (!down) return; const [x0, y0] = down; down = null;
+    if (Math.hypot(e.clientX - x0, e.clientY - y0) > 8) return;           // a drag looks around; only a tap acts
+    const inCard = x0 > rect.l && x0 < rect.l + rect.w && y0 > rect.t && y0 < rect.t + rect.h;
+    if (state === 'rest' && inCard) run(goIn);
+    else if (state === 'inside') run(stepOut);
+    else if (state === 'turned' && mode === 'A' && inCard && x0 < rect.l + rect.w / 2) run(zoom);
+    else if (state === 'zoomed') run(unzoom);
+  });
+
+  function setMode(m) {
+    if (busy || m === mode) return;
+    run(async () => {
+      if (state === 'zoomed') await unzoom();
+      if (state === 'inside') await stepOut();
+      mode = m; modeA.setAttribute('aria-pressed', String(m === 'A')); modeB.setAttribute('aria-pressed', String(m === 'B'));
+      setState(state); layout();
+    });
+  }
+  modeA.addEventListener('click', () => setMode('A'));
+  modeB.addEventListener('click', () => setMode('B'));
+  addEventListener('resize', layout);
+  layout(); setState('rest');
+</script>

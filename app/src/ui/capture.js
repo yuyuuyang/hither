@@ -1,0 +1,572 @@
+// Capture (ticket 03, spec R1-R4): choose one of five Fragment types, capture
+// it with one primary action, and go straight back to the trip page.
+// Also the "Change place or time" screen for a saved Fragment.
+import { makeFragment, SENSE_KINDS } from '../model/records.js';
+import { MOMENT_DISTANCE_METRES, distanceMetres } from '../model/moments.js';
+import { phoneOffsetMinutes, toLocalInputValue, fromLocalInputValue } from '../model/time.js';
+import * as db from '../store/db.js';
+import { saveFragment } from '../store/save.js';
+import { getHere, within } from '../capture/place.js';
+import { readPhotoInfo, shrinkImage } from '../capture/image.js';
+import { canRecord, startRecording, readSound, MAX_RECORDING_SECONDS } from '../capture/sound.js';
+import { h, setScreen, go, replaceWith, blobUrl } from './dom.js';
+import { fragmentPreview, messageFor } from './app.js';
+
+// A short note shown once on the trip page after saving ("Saved").
+let flash = null;
+export function takeFlash() { const f = flash; flash = null; return f; }
+
+const TYPES = [
+  { type: 'image', name: 'Image', hint: 'A photo of a scene or an object' },
+  { type: 'sound', name: 'Sound', hint: 'Record or choose a recording' },
+  { type: 'quote', name: 'Quote', hint: 'Something someone said' },
+  { type: 'reflection', name: 'Reflection', hint: 'What you are thinking' },
+  { type: 'sense', name: 'Sense note', hint: 'A smell, taste, touch or temperature' },
+];
+
+const tripHash = (trip) => `/trip/${encodeURIComponent(trip.id)}`;
+
+/** Where a photo or recording counts as "just taken": its own time is this recent. */
+const JUST_NOW_MS = 60 * 60 * 1000;
+
+// ---------------------------------------------------------------------------
+// The chooser
+
+export function renderCaptureChooser(root, trip) {
+  setScreen(root, h('main', { class: 'page' },
+    h('a', { class: 'back-link', href: `#${tripHash(trip)}` }, trip.name),
+    h('h1', { class: 'page-title' }, 'Capture'),
+    h('p', { class: 'hint' }, 'One fragment at a time.'),
+    h('ul', { class: 'type-list' },
+      TYPES.map((t) => h('li', {},
+        h('a', { class: 'type-btn', href: `#${tripHash(trip)}/capture/${t.type}`, id: `type-${t.type}` },
+          h('span', { class: 'type-name' }, t.name),
+          h('span', { class: 'type-hint' }, t.hint),
+        ),
+      )),
+    ),
+  ), 'Capture');
+  // Ask for the position now, so it is ready by the time the fragment is saved.
+  getHere().catch(() => {});
+}
+
+// ---------------------------------------------------------------------------
+// One capture screen per type
+
+export async function renderCapture(root, trip, type) {
+  const builders = { image: imageForm, sound: soundForm, quote: quoteForm, reflection: reflectionForm, sense: senseForm };
+  if (!builders[type]) return replaceWith(`${tripHash(trip)}/capture`);
+  const tripFragments = await db.listFragments(trip.id);
+  const where = placeTimeEditor({ tripFragments, locate: true });
+  const error = h('p', { class: 'form-error', role: 'alert' });
+  const status = h('p', { class: 'hint', role: 'status' });
+  const save = h('button', { class: 'btn', type: 'submit' }, '');
+  const cleanup = [];
+
+  const spec = builders[type]({ where, error, status, save, cleanup });
+  save.textContent = spec.saveLabel;
+
+  async function onsubmit(event) {
+    event.preventDefault();
+    error.textContent = '';
+    save.disabled = true;
+    const was = save.textContent;
+    save.textContent = 'Saving';
+    try {
+      const fields = await spec.collect(); // null means "not ready": collect shows why
+      if (!fields) return;
+      const pt = await where.getValue();
+      const fragment = makeFragment({ tripId: trip.id, type, ...fields, ...pt });
+      await saveFragment(fragment);
+      cleanup.forEach((fn) => fn());
+      flash = 'Saved';
+      replaceWith(tripHash(trip));
+    } catch (err) {
+      console.error(err);
+      error.textContent = messageFor(err, 'saved', 'The fragment');
+    } finally {
+      save.disabled = false;
+      save.textContent = was;
+    }
+  }
+
+  function cancel() {
+    cleanup.forEach((fn) => fn());
+    go(tripHash(trip));
+  }
+
+  const name = TYPES.find((t) => t.type === type).name;
+  setScreen(root, h('main', { class: 'page' },
+    h('a', { class: 'back-link', href: `#${tripHash(trip)}/capture`, onclick: () => cleanup.forEach((fn) => fn()) }, 'Capture'),
+    h('h1', { class: 'page-title' }, name),
+    h('form', { class: 'stack', onsubmit, novalidate: true },
+      spec.body,
+      where.el,
+      status,
+      error,
+      h('div', { class: 'actions' },
+        save,
+        h('button', { class: 'btn btn-quiet', type: 'button', onclick: cancel }, 'Cancel'),
+      ),
+    ),
+  ), name);
+  if (spec.afterShow) spec.afterShow();
+}
+
+function textArea(id, label, hint, opts = {}) {
+  const input = h('textarea', { id, name: id, class: 'field field-area', rows: opts.rows || 4, required: true, 'data-autofocus': opts.autofocus ? true : null, 'aria-describedby': hint ? `${id}-hint` : null });
+  return {
+    input,
+    el: h('div', { class: 'stack-tight' },
+      h('label', { class: 'label', for: id }, label),
+      hint ? h('p', { class: 'hint', id: `${id}-hint` }, hint) : null,
+      input),
+  };
+}
+
+function needText(input, error, message) {
+  const value = input.value.trim();
+  if (value) { input.removeAttribute('aria-invalid'); return value; }
+  error.textContent = message;
+  input.setAttribute('aria-invalid', 'true');
+  input.focus();
+  return null;
+}
+
+function quoteForm({ error }) {
+  const words = textArea('quote-text', 'What did they say?', null, { autofocus: true });
+  const speaker = h('input', { id: 'quote-speaker', name: 'quote-speaker', type: 'text', class: 'field field-short', maxlength: '8', autocomplete: 'off', autocapitalize: 'characters', placeholder: 'K.T.', 'aria-describedby': 'quote-speaker-hint' });
+  return {
+    saveLabel: 'Save quote',
+    body: [
+      words.el,
+      h('div', { class: 'stack-tight' },
+        h('label', { class: 'label', for: 'quote-speaker' }, 'Their initials'),
+        h('p', { class: 'hint', id: 'quote-speaker-hint' }, 'Optional. Initials only, for example K.T.'),
+        speaker),
+    ],
+    async collect() {
+      const text = needText(words.input, error, 'Write down what they said first.');
+      return text ? { text, speaker: speaker.value.trim() } : null;
+    },
+  };
+}
+
+function reflectionForm({ error }) {
+  const words = textArea('reflection-text', 'What are you thinking?', null, { autofocus: true, rows: 6 });
+  return {
+    saveLabel: 'Save reflection',
+    body: [words.el],
+    async collect() {
+      const text = needText(words.input, error, 'Write your reflection first.');
+      return text ? { text } : null;
+    },
+  };
+}
+
+const SENSE_EXAMPLES = { smell: 'rain on cedar', taste: 'bitter matcha, sweet after', touch: 'worn wooden rail', temperature: 'cold stone under bare feet' };
+
+function senseForm({ error }) {
+  const line = h('input', { id: 'sense-text', name: 'sense-text', type: 'text', class: 'field', maxlength: '120', autocomplete: 'off', placeholder: 'rain on cedar', required: true });
+  const radios = SENSE_KINDS.map((k) => h('input', { type: 'radio', name: 'sense-kind', id: `sense-${k}`, value: k, class: 'choice-input' }));
+  radios.forEach((r) => r.addEventListener('change', () => {
+    line.placeholder = SENSE_EXAMPLES[r.value];
+    error.textContent = '';
+  }));
+  const group = h('fieldset', { class: 'choices choices-4', id: 'sense-kinds' },
+    h('legend', { class: 'label' }, 'Which sense?'),
+    radios.map((r, i) => h('label', { class: 'choice', for: r.id }, r, h('span', {}, cap(SENSE_KINDS[i])))),
+  );
+  return {
+    saveLabel: 'Save sense note',
+    body: [
+      group,
+      h('div', { class: 'stack-tight' },
+        h('label', { class: 'label', for: 'sense-text' }, 'In one line'),
+        line),
+    ],
+    async collect() {
+      const kind = radios.find((r) => r.checked);
+      if (!kind) {
+        error.textContent = 'Choose smell, taste, touch or temperature.';
+        radios[0].focus();
+        return null;
+      }
+      const text = needText(line, error, 'Write one line about it first.');
+      return text ? { text, senseKind: kind.value } : null;
+    },
+  };
+}
+
+function imageForm({ where, error, status }) {
+  // Two file inputs: one opens the camera on a phone, one the photo library.
+  // They are hidden and opened by real buttons.
+  const camera = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true', id: 'image-camera' });
+  const library = h('input', { type: 'file', accept: 'image/*', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true', id: 'image-library' });
+  const preview = h('div', { class: 'preview', hidden: true });
+  const pickers = h('div', { class: 'actions' },
+    h('button', { class: 'btn', type: 'button', id: 'take-photo', 'data-autofocus': true, onclick: () => camera.click() }, 'Take a photo'),
+    h('button', { class: 'btn btn-quiet', type: 'button', id: 'choose-photo', onclick: () => library.click() }, 'Choose from library'),
+  );
+  const scene = h('input', { type: 'radio', name: 'image-kind', id: 'kind-scene', value: 'scene', class: 'choice-input', checked: true });
+  const object = h('input', { type: 'radio', name: 'image-kind', id: 'kind-object', value: 'object', class: 'choice-input' });
+  const privateBox = h('input', { type: 'checkbox', id: 'image-private', class: 'check-input', 'aria-describedby': 'image-private-hint' });
+  const details = h('div', { class: 'stack-tight', hidden: true },
+    h('fieldset', { class: 'choices' },
+      h('legend', { class: 'label' }, 'What is it?'),
+      h('label', { class: 'choice', for: 'kind-scene' }, scene, h('span', {}, 'Scene'), h('small', {}, 'A place or a view')),
+      h('label', { class: 'choice', for: 'kind-object' }, object, h('span', {}, 'Object'), h('small', {}, 'A thing, like a ticket')),
+    ),
+    h('label', { class: 'check', for: 'image-private' }, privateBox, h('span', {}, 'Keep this one private')),
+    h('p', { class: 'hint', id: 'image-private-hint' }, 'A private image is never sent to the AI to be read.'),
+  );
+
+  let prepared = null; // Promise<{blob}>
+
+  async function onFile(input) {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    error.textContent = '';
+    status.textContent = 'Getting the image ready';
+    prepared = shrinkImage(file);
+    prepared.catch(() => {});
+    const info = await readPhotoInfo(file);
+    applyFileInfo(where, info, file);
+    try {
+      const { blob } = await prepared;
+      preview.replaceChildren(h('img', { src: blobUrl(blob), alt: 'The chosen image' }));
+      preview.hidden = false;
+      details.hidden = false;
+      pickers.querySelector('#take-photo').textContent = 'Take another';
+      pickers.querySelector('#choose-photo').textContent = 'Choose another';
+      status.textContent = '';
+    } catch {
+      prepared = null;
+      status.textContent = '';
+      error.textContent = 'This image could not be opened. Try another one.';
+    }
+  }
+  camera.addEventListener('change', () => onFile(camera));
+  library.addEventListener('change', () => onFile(library));
+
+  return {
+    saveLabel: 'Save image',
+    body: [camera, library, pickers, preview, details],
+    async collect() {
+      if (!prepared) {
+        error.textContent = 'Take a photo or choose one first.';
+        return null;
+      }
+      const { blob } = await prepared;
+      return { file: blob, imageKind: object.checked ? 'object' : 'scene', private: privateBox.checked };
+    },
+  };
+}
+
+function soundForm({ where, error, status, cleanup }) {
+  const picker = h('input', { type: 'file', accept: 'audio/*', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true', id: 'sound-file' });
+  const timer = h('span', { class: 'timer', id: 'sound-timer', 'aria-live': 'off' }, '0:00');
+  const record = h('button', { class: 'btn btn-record', type: 'button', id: 'record', 'data-autofocus': true }, 'Record');
+  const choose = h('button', { class: 'btn btn-quiet', type: 'button', id: 'choose-sound', onclick: () => picker.click() }, 'Choose a recording');
+  const player = h('audio', { controls: true, class: 'player', hidden: true, 'aria-label': 'Play back the sound' });
+
+  let recording = null; // {stop, cancel}
+  let ticker = null;
+  let blob = null;
+
+  const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+  function show(b) {
+    blob = b;
+    player.src = blobUrl(b);
+    player.hidden = false;
+  }
+
+  async function stop() {
+    if (!recording) return;
+    clearInterval(ticker);
+    const r = recording;
+    recording = null;
+    record.textContent = 'Record again';
+    record.setAttribute('aria-pressed', 'false');
+    status.textContent = 'Recording stopped';
+    show(await r.stop());
+  }
+
+  record.addEventListener('click', async () => {
+    if (recording) return stop();
+    error.textContent = '';
+    if (!canRecord()) {
+      error.textContent = 'This browser cannot record. Choose a recording instead.';
+      return;
+    }
+    try {
+      recording = await startRecording();
+    } catch {
+      error.textContent = 'The microphone is off for this app. Allow it in your settings, or choose a recording instead.';
+      return;
+    }
+    blob = null;
+    player.hidden = true;
+    const started = Date.now();
+    timer.textContent = '0:00';
+    record.textContent = 'Stop';
+    record.setAttribute('aria-pressed', 'true');
+    status.textContent = 'Recording';
+    ticker = setInterval(() => {
+      const s = Math.floor((Date.now() - started) / 1000);
+      timer.textContent = fmt(s);
+      if (s >= MAX_RECORDING_SECONDS) stop();
+    }, 250);
+  });
+
+  picker.addEventListener('change', async () => {
+    const file = picker.files && picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    if (recording) { recording.cancel(); recording = null; clearInterval(ticker); record.textContent = 'Record'; }
+    error.textContent = '';
+    // Copy into a plain Blob: older iOS Safari cannot store File objects in IndexedDB.
+    show(new Blob([await file.arrayBuffer()], { type: file.type || 'audio/mpeg' }));
+    // A chosen recording: use its file date when it is older than "just now".
+    applyFileInfo(where, { time: null, lat: null, lng: null }, file);
+    status.textContent = 'Recording chosen';
+  });
+
+  cleanup.push(() => { clearInterval(ticker); if (recording) recording.cancel(); recording = null; });
+
+  return {
+    saveLabel: 'Save sound',
+    body: [
+      picker,
+      h('div', { class: 'recorder' }, record, h('span', { class: 'timer-wrap' }, h('span', { class: 'visually-hidden' }, 'Length '), timer)),
+      choose,
+      player,
+    ],
+    async collect() {
+      if (recording) await stop(); // Save while recording: stop, then save
+      if (!blob) {
+        error.textContent = 'Record a sound or choose a recording first.';
+        return null;
+      }
+      status.textContent = 'Reading the sound';
+      const { loudness, duration } = await readSound(blob);
+      return { file: blob, loudness, duration };
+    },
+  };
+}
+
+/**
+ * Uses a file's own date and position (R4: "from the file when it has them").
+ * A file that is not from just now and has no position does not get "here":
+ * the person is asked where it was instead.
+ */
+function applyFileInfo(where, info, file) {
+  let time = info.time;
+  if (!time && file && file.lastModified && Date.now() - file.lastModified > JUST_NOW_MS) {
+    time = new Date(file.lastModified).toISOString();
+  }
+  const old = time && Date.now() - Date.parse(time) > JUST_NOW_MS;
+  where.setFromFile({ time, lat: info.lat, lng: info.lng, old });
+}
+
+// ---------------------------------------------------------------------------
+// Place and time: shown folded on capture screens, open on the edit screen.
+
+/**
+ * @param {object} o
+ * @param {object[]} o.tripFragments for place name suggestions
+ * @param {boolean} o.locate ask for "here" straight away
+ * @param {object} [o.fragment] an existing Fragment to edit
+ */
+function placeTimeEditor({ tripFragments, locate, fragment = null }) {
+  const tz = fragment && Number.isFinite(fragment.tzOffsetMinutes) ? fragment.tzOffsetMinutes : phoneOffsetMinutes();
+  const state = {
+    lat: fragment ? fragment.place.lat : null,
+    lng: fragment ? fragment.place.lng : null,
+    tz,
+    pending: null, // a location request still on its way
+  };
+  const startTime = fragment ? fragment.time : new Date().toISOString();
+  // The picker shows minutes only; keep the exact time (seconds) while untouched.
+  let exact = startTime;
+
+  const names = [...new Set(tripFragments.map((f) => (f.place && f.place.name || '').trim()).filter(Boolean))];
+  const listId = 'place-names';
+  const name = h('input', { id: 'place-name', name: 'place-name', type: 'text', class: 'field', autocomplete: 'off', maxlength: '80', list: listId, placeholder: 'For example, Nishiki Market', 'aria-describedby': 'place-name-hint' });
+  if (fragment) name.value = fragment.place.name || '';
+  let nameTouched = false;
+  name.addEventListener('input', () => { nameTouched = true; refreshSummary(); });
+
+  const time = h('input', { id: 'when', name: 'when', type: 'datetime-local', class: 'field', value: toLocalInputValue(startTime, tz), 'aria-describedby': 'when-hint' });
+  time.addEventListener('input', refreshSummary);
+  const zoneHint = tz === phoneOffsetMinutes() ? '' : ` Times are in the time zone it was captured in (UTC${tz >= 0 ? '+' : '-'}${Math.floor(Math.abs(tz) / 60)}${Math.abs(tz) % 60 ? `:${String(Math.abs(tz) % 60).padStart(2, '0')}` : ''}).`;
+
+  const placeStatus = h('p', { class: 'hint', id: 'place-status', role: 'status' });
+  const removePoint = h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'remove-point', onclick: () => { state.lat = null; state.lng = null; showPoint(); refreshSummary(); } }, 'Remove map point');
+  const useHere = h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'use-here', onclick: () => locateNow(true) }, 'Use my current location');
+
+  const summaryText = h('span', { class: 'pt-summary' });
+  const details = h('details', { class: 'pt', open: fragment ? true : null },
+    h('summary', {}, h('span', { class: 'pt-title' }, 'Place and time'), summaryText),
+    h('div', { class: 'stack-tight' },
+      placeStatus,
+      h('div', { class: 'actions' }, useHere, removePoint),
+      h('label', { class: 'label', for: 'place-name' }, 'Place name'),
+      h('p', { class: 'hint', id: 'place-name-hint' }, 'Optional. Fragments with the same place name, close in time, form one moment.'),
+      name,
+      h('datalist', { id: listId }, names.map((n) => h('option', { value: n }))),
+      h('label', { class: 'label', for: 'when' }, 'Date and time'),
+      h('p', { class: 'hint', id: 'when-hint' }, `When it happened.${zoneHint}`),
+      time,
+    ),
+  );
+
+  function showPoint() {
+    removePoint.hidden = state.lat == null;
+    if (state.lat != null) placeStatus.textContent = `Map point: ${state.lat.toFixed(4)}, ${state.lng.toFixed(4)}`;
+  }
+
+  function refreshSummary() {
+    const placeText = name.value.trim() || (state.pending ? 'Finding where you are' : state.lat != null ? 'Map point' : 'No place yet');
+    const t = time.value ? time.value.replace('T', ' ') : '';
+    summaryText.textContent = `${placeText} · ${t}`;
+  }
+
+  /** The nearest named place in this trip, for a fresh map point with no name. */
+  function suggestName() {
+    if (nameTouched || name.value.trim() || state.lat == null) return;
+    let best = null;
+    for (const f of tripFragments) {
+      if (!f.place || !f.place.name || !Number.isFinite(f.place.lat)) continue;
+      const d = distanceMetres(state, f.place);
+      if (d <= MOMENT_DISTANCE_METRES && (!best || d < best.d)) best = { d, name: f.place.name };
+    }
+    if (best) name.value = best.name;
+  }
+
+  function askForName(message) {
+    placeStatus.textContent = message;
+    details.open = true;
+  }
+
+  function locateNow(fresh) {
+    placeStatus.textContent = 'Finding where you are';
+    const p = getHere({ fresh }).then(
+      (pos) => {
+        if (state.pending !== p) return;
+        state.lat = pos.lat;
+        state.lng = pos.lng;
+        state.pending = null;
+        showPoint();
+        suggestName();
+        refreshSummary();
+      },
+      (err) => {
+        if (state.pending !== p) return;
+        state.pending = null;
+        askForName(err.reason === 'denied'
+          ? 'Location is turned off for this app. Type the place name instead.'
+          : 'Your location could not be found. Type the place name instead.');
+        refreshSummary();
+      },
+    );
+    state.pending = p;
+    refreshSummary();
+  }
+
+  if (locate) locateNow(false);
+  showPoint();
+  refreshSummary();
+
+  return {
+    el: details,
+    /** Uses a photo's or recording's own date and position. */
+    setFromFile({ time: fileTime, lat, lng, old }) {
+      if (fileTime) { exact = fileTime; time.value = toLocalInputValue(fileTime, state.tz); }
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        state.pending = null;
+        state.lat = lat;
+        state.lng = lng;
+        placeStatus.textContent = '';
+        showPoint();
+        suggestName();
+      } else if (old) {
+        // Taken a while ago with no position in the file: "here" would be wrong.
+        state.pending = null;
+        state.lat = null;
+        state.lng = null;
+        showPoint();
+        askForName('This file has no location. Type where it was, or use your current location.');
+      }
+      refreshSummary();
+    },
+    /** {time, tzOffsetMinutes, place}. Waits briefly for a location still on its way. */
+    async getValue() {
+      if (state.pending) await within(state.pending, 4000);
+      let iso;
+      if (time.value === toLocalInputValue(exact, state.tz)) iso = exact;
+      else {
+        try {
+          iso = fromLocalInputValue(time.value, state.tz);
+        } catch {
+          iso = exact; // an emptied date field keeps the time it had
+        }
+      }
+      return {
+        time: iso,
+        tzOffsetMinutes: state.tz,
+        place: { lat: state.lat, lng: state.lng, name: name.value.trim() },
+      };
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Change place or time of a saved Fragment. Saving runs the grouping rule for
+// this Fragment again, so it can move to another Moment.
+
+export async function renderEditFragment(root, trip, fragmentId) {
+  const fragment = await db.getFragment(fragmentId);
+  if (!fragment || fragment.tripId !== trip.id) return replaceWith(tripHash(trip));
+  const tripFragments = await db.listFragments(trip.id);
+  const where = placeTimeEditor({ tripFragments: tripFragments.filter((f) => f.id !== fragment.id), locate: false, fragment });
+  where.el.open = true;
+  const error = h('p', { class: 'form-error', role: 'alert' });
+
+  async function onsubmit(event) {
+    event.preventDefault();
+    const button = event.target.querySelector('button[type=submit]');
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      const pt = await where.getValue();
+      // Keep any fields this screen does not know about.
+      const edited = { ...fragment, ...makeFragment({ ...fragment, ...pt }) };
+      const saved = await saveFragment(edited);
+      flash = saved.momentId !== fragment.momentId ? 'Saved. It is now in another moment.' : 'Saved';
+      replaceWith(tripHash(trip));
+    } catch (err) {
+      console.error(err);
+      error.textContent = messageFor(err, 'saved', 'The change');
+      button.disabled = false;
+    }
+  }
+
+  setScreen(root, h('main', { class: 'page' },
+    h('a', { class: 'back-link', href: `#${tripHash(trip)}` }, trip.name),
+    h('h1', { class: 'page-title' }, 'Change place or time'),
+    h('div', { class: 'fragment-row fragment-row-static' }, fragmentPreview(fragment)),
+    h('form', { class: 'stack', onsubmit, novalidate: true },
+      where.el,
+      error,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', type: 'submit', id: 'save-changes' }, 'Save changes'),
+        h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => go(tripHash(trip)) }, 'Cancel'),
+      ),
+    ),
+  ), 'Change place or time');
+}
+
+function cap(s) { return s[0].toUpperCase() + s.slice(1); }

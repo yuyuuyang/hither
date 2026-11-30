@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Environment files (API keys live in Vercel's settings, never in the repo)
+.env
+.env.*
+!.env.example
+
+# Vercel local link folder
+.vercel/
+
+# macOS
+.DS_Store
+
+# Local-only files (personal settings, local env variants, logs)
+.claude/settings.local.json
+*.local
+npm-debug.log*
+
+# Duplicate of .claude/agents/
+agent-team.zip

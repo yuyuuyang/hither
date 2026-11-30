@@ -1,0 +1,56 @@
+// Times for Fragments. Stored times are always full ISO strings in UTC
+// ("2026-04-03T05:00:00.000Z"). Each Fragment also keeps `tzOffsetMinutes`:
+// the time zone it was captured in, as minutes east of UTC (Japan is 540).
+// The date-and-time picker (an <input type="datetime-local">) shows and
+// takes clock time in that zone, so a time captured in Kyoto still reads as
+// Kyoto time when it is corrected at home. No browser code: tested in Node.
+
+const ZONELESS = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?$/;
+
+/** The phone's current zone, in minutes east of UTC. */
+export function phoneOffsetMinutes(date = new Date()) {
+  return -date.getTimezoneOffset();
+}
+
+/**
+ * Any time the app is given, as a full UTC ISO string.
+ * A clock time with no zone ("2026-04-03T14:00") is read in `tzOffsetMinutes`
+ * when given, otherwise in the phone's zone. Throws on a time it cannot read.
+ */
+export function normaliseTime(value, tzOffsetMinutes) {
+  if (value instanceof Date) value = value.toISOString();
+  const text = String(value || '').trim();
+  const m = ZONELESS.exec(text);
+  let ms;
+  if (m && Number.isFinite(tzOffsetMinutes)) {
+    const [, y, mo, d, h, mi, s = '0', frac = '0'] = m;
+    ms = Date.UTC(+y, +mo - 1, +d, +h, +mi, +s, +frac.padEnd(3, '0')) - tzOffsetMinutes * 60000;
+  } else {
+    ms = Date.parse(text); // zone-less text is read as the phone's local time here
+  }
+  if (!Number.isFinite(ms)) throw new Error(`Not a time: ${value}`);
+  return new Date(ms).toISOString();
+}
+
+/** A stored time as the value for <input type="datetime-local">, in the given zone. */
+export function toLocalInputValue(iso, tzOffsetMinutes) {
+  const offset = Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes : phoneOffsetMinutes(new Date(iso));
+  const shifted = new Date(Date.parse(iso) + offset * 60000);
+  return shifted.toISOString().slice(0, 16); // "YYYY-MM-DDTHH:mm"
+}
+
+/** The value of a datetime-local input, read in the given zone, as a UTC ISO string. */
+export function fromLocalInputValue(value, tzOffsetMinutes) {
+  const offset = Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes : phoneOffsetMinutes();
+  return normaliseTime(value, offset);
+}
+
+/**
+ * Formats a stored time as clock time in its own zone, e.g. "3 April 2026, 14:05".
+ * @param {object} opts Intl.DateTimeFormat options.
+ */
+export function formatInZone(iso, tzOffsetMinutes, opts) {
+  const offset = Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes : phoneOffsetMinutes(new Date(iso));
+  const shifted = new Date(Date.parse(iso) + offset * 60000);
+  return shifted.toLocaleString(undefined, { ...opts, timeZone: 'UTC' });
+}

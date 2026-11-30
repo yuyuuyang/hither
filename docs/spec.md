@@ -1,0 +1,111 @@
+# Spec: Hither v1
+
+**Status:** Define complete 2026-11-30; visual direction added from Develop the same day (a book of postcards, 3D card fronts). Terms in bold are defined in [GLOSSARY.md](../GLOSSARY.md). Accepted decisions are in [docs/decisions/](decisions/). Background is in [docs/research/](research/); design explorations and prototypes are in [docs/develop/](develop/).
+
+## Problem
+
+Solo travellers capture what strikes them during a trip (photos, things people said, reflections in a notes app), but afterwards it is scattered and hard to find, and it rarely brings the felt **Moment** back. Back home, during a **Missing moment** (for example, 11pm, stressed and stuck), they want to feel some of their **Experience self** again.
+
+**Evidence and its limits:** the student's own trip, plus AI-assisted desk research of nine public accounts. No interviews. Everything here is a hypothesis to be tested on the last day.
+
+## Who and when
+
+- **Who:** solo travellers ([ADR-0002](decisions/0002-solo-travel-first-other-experiences-later.md)). Other **Meaningful experiences** are untested.
+- **When they capture:** during the trip, when something strikes them.
+- **When they look back:** usually during a **Missing moment** at home.
+
+## Outcome
+
+**Savor first:** looking back should bring the felt **Moment** back. An optional, skippable Carry forward step follows.
+
+## Requirements
+
+### Capture
+
+- **R1. One fragment per capture.** The person adds exactly one **Fragment** per capture: an image, a sound, a quote from someone, a reflection, or a **Sense note** (one line about a smell, taste, touch or temperature). Nothing else is required.
+- **R2. Under 30 seconds.** From opening capture to saved, one **Fragment** takes under 30 seconds.
+- **R3. Capture now or add existing.** For images and sounds, the person can capture now (camera, microphone) or add an existing file (camera roll, voice memo). An image is marked as a scene or an object (for example, a ticket stub), and each is rendered differently. Quotes, reflections and **Sense notes** are typed text.
+- **R4. Place and time.** Each **Fragment** gets a place and time: from the file when it has them, otherwise here and now. The person can change both (drop a pin or search for a place; set the date and time).
+
+### Moments, map and route
+
+- **R5. Automatic grouping.** **Fragments** captured in roughly the same place within about an hour form one **Moment**, with no action by the person. The same place on another day is a separate **Moment**. The exact distance and time are working values to tune in testing.
+- **R6. Map.** Each **Moment** is a point on a map of the trip.
+- **R7. Route.** **Moments** are linked in the order they happened, forming the trip's **Route**.
+
+### Keepsakes: a book of postcards
+
+- **R8. One postcard per moment.** Each **Moment**'s **Keepsake** is a postcard. At rest it lies on a table as a postcard: square corners (never rounded), a paper edge and a shadow. Landscape (3:2) by default; portrait (2:3) is a setting.
+- **R9. The front.** A framed picture: a cream margin, a thin printed line, and pencil writing in the bottom margin (place on the left; date and time of day on the right). Inside the frame is a 3D pop-up scene made only from the **Moment**'s **Fragments**: images become printed cards (cut as a scene, or shaped like the object), quotes become paper slips with the speaker's initials, **Sense notes** become tags, sounds become leaves whose veins follow the recording's loudness, and reflections are printed on the floor. The floor's colour, pattern and light come from the AI reading (R18), with on-device fallback settings first (R19). Every standing piece is one connected cut-out.
+- **R10. Going in.** Tapping the picture grows the window to fill the screen and the pieces pop up on hinges. Tapping again folds them flat, nearest first, and the view steps back out to the card.
+- **R11. The back.** A classic divided back. Left, under "This space for writing messages": the trip's own words, then the **Replies** (the latest in full, earlier ones folded and dated), then the two Carry forward choices, "Take one thing into this week" and "Just remembering is enough", as equals. Right, under "Post card" and "This space for address only": a perforated stamp with the postmark struck across it, and the address "To: me, now" with the date and time the card is being read, updated every time it is turned over. In landscape, tapping the message side zooms it in to read and write.
+
+### Platform and privacy ([ADR-0003](decisions/0003-mobile-web-app-on-device-only.md))
+
+- **R12. Mobile web app.** Phone-sized, opened from a link, addable to the home screen.
+- **R13. Stored on the device only.** All **Fragments**, **Moments**, **Keepsakes** and **Replies** are stored in the phone's browser. No accounts, no logins, no payments. Text and images are sent to an AI model to be read (R18), but nothing is stored off the phone ([ADR-0004](decisions/0004-ai-reads-fragments.md)).
+- **R14. People by initials.** The demo trip names people by initials only.
+
+### Trips
+
+- **R15. Several trips per phone.** The app has a list of **Trips** and a step to start a new one. Each **Fragment** belongs to one **Trip**.
+- **R16. Demo trip.** A **Trip** built from the student's own Japan trip (8–15 **Fragments** across 4–6 places and days), added through the app itself (R3, R4), so testers can try looking back at a trip with many **Moments**.
+- **R17. Testing on one phone.** All testing happens on the student's phone: each tester starts their own **Trip** to capture, and looks back at the demo trip.
+
+### AI reading ([ADR-0004](decisions/0004-ai-reads-fragments.md))
+
+- **R18. AI reads text and images.** Each text **Fragment** (reflection, quote, **Sense note**) and image **Fragment** (scene or object) is sent to an AI model, which returns visual settings (mood, warmth, energy, the **Conditions** it finds), a short description of each image, and any place or date written on an object. The visual is drawn on the phone from those settings. Sounds and **Replies** are never sent.
+- **R19. Works without a connection.** Without a connection, a **Fragment** is shown at once with on-device fallback settings and updates once it has been read. Each result is saved and never recalculated.
+- **R20. Keep this one private.** Any image can be marked "Keep this one private": it is never sent and uses on-device colours only.
+- **R21. Say what leaves the phone.** Before the first send, the app explains in plain words what is sent and what is not.
+- **R22. Suggestions, not changes.** A place or date read from an object, and the approximate map point for a place that has only a name (only the name is sent), are shown as suggestions the person confirms. The person can correct what the AI read.
+- **R23. Image descriptions as alt text.** Each image's description is used as its text alternative for screen readers.
+- **R24. Key stays off the phone.** A small server function on Vercel's free plan (the same place the app is hosted) holds the student's Anthropic API key and forwards requests to Claude Opus 5.5 (`claude-opus-5-5`, low effort, structured output). The app never contains the key.
+
+### Looking back
+
+- **R25. Flip.** Turning a card over is one orchestrated motion: if the person is inside the picture, the pieces fold flat (nearest first) and the view steps back out to the card first; then the card turns over. Turning back plays the reverse.
+- **R26. The book.** Each **Trip** is a book, its **Trip keepsake**. Inside the cover, a map endpaper shows the trip's real shape (drawn from the **Moments**' positions, no map service, so it works without a connection), the **Route** as a dashed line, and a numbered contents list; tapping a place opens its card, and a place visited more than once shows a small stack of cards. Pages are the postcards in **Route** order. The closed cover takes the trip's colours.
+- **R27. Replies.** A **Reply** is text only, attached to the **Moment** by default or to one **Fragment** when that is what set it off. It is written on the card's back, dated, and never sent to the AI.
+- **R28. Fix and curate, never rewrite.** After the trip the person can move a **Fragment** to another **Moment**, correct its place or time, delete it, choose a **Moment**'s main item, and hide a **Fragment** from the book. Words and renderings made on the trip are never edited; anything new is a **Reply**.
+- **R29. Save as image.** A button saves a card's front (a still of the pop-up) and its back as images. By default the saved back shows only the printing, stamp, postmark and address lines; two switches, both off, add "Include my words from the trip" and "Include my Reply".
+- **R30. 3D build limits.** The 3D library and the papercraft kit ship with the app (not from a CDN), so cards open without a connection. Only one card's scene is built at a time, when it is opened. A phone without WebGL, or with reduced motion turned on, gets the flat 2D card. All words also appear as real text on the back, since text printed into 3D can blur and is not read by screen readers.
+
+## Build
+
+- Plain JavaScript with Vite, no framework. three.js r187 and the papercraft skill's kit (`.claude/skills/papercraft/assets/lib/`, MIT) are bundled into the app (R30).
+- The app and its server function are hosted on Vercel's free plan; the Anthropic key is set in Vercel's settings, never in the code (R24).
+- Prototypes to build from: the 3D postcard in [docs/develop/prototypes/postcard-3d/](develop/prototypes/postcard-3d/) and the flat 2D card in [docs/develop/prototypes/postcard-2d/](develop/prototypes/postcard-2d/); history in [docs/develop/keepsake-directions.md](develop/keepsake-directions.md).
+
+## How we will know it worked
+
+With 2–3 testers these are signals, not statistics. The student's own reaction counts as one more data point, labelled as theirs.
+
+| Step | Measure | How |
+|---|---|---|
+| Capture | Under 30 seconds per **Fragment** | Time each capture |
+| Grouping | **Moments** feel right | "Do these belong together?" Yes or no per **Moment** |
+| Look back | It brings the **Moment** back | "Did it bring the moment back?" 1–5, and why (demo trip) |
+| Risk check | It doesn't widen the gap | "How do you feel now compared with when you opened it?" Better, same or worse, and why |
+
+## Out of scope for v1
+
+- Links between **Moments** by feeling (added at home) or by people
+- "Noticing without loss" as an entry point
+- **Meaningful experiences** other than solo travel
+- Group or shared trips, syncing, backup, export, built-in sending (save as image, R29, is in)
+- Setting pieces picked by the AI from a designed library (first to add if there is time)
+- 3D anywhere except card fronts (capture, the book and the map stay 2D)
+- Cutting objects out of their background with AI
+- Native iOS app (the final stage, after v1 is tested)
+- Accounts, logins, payments
+
+## Open questions
+
+- **What "Take one thing into this week" leads to** after it is chosen (later list).
+
+## Known limits
+
+- Testers are not travelling: capture is tested in Pittsburgh, looking back with the demo trip. Whether people capture while actually travelling is not tested.
+- Browsers can delete stored data after a while, and losing the phone loses the trip (ADR-0003).
+- How smoothly the 3D card runs on a mid-range phone is not yet measured.
