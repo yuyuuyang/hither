@@ -80,3 +80,21 @@ export function formatInZone(iso, tzOffsetMinutes, opts) {
   const shifted = new Date(Date.parse(iso) + offset * 60000);
   return shifted.toLocaleString(undefined, { ...opts, timeZone: 'UTC' });
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * A date-and-time field's value ("2026-11-30T15:02") in a few words for the
+ * folded place-and-time line: "3:02 pm" today, "29 Nov, 3:02 pm" another day,
+ * "29 Nov 2025, 3:02 pm" another year. `today` is now, in the same form.
+ */
+export function shortWhen(value, today = '') {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value || '');
+  if (!m) return 'No time';
+  const [, y, mo, d, hh, mm] = m;
+  const hour = Number(hh);
+  const clock = `${hour % 12 || 12}:${mm} ${hour < 12 ? 'am' : 'pm'}`;
+  if (today.slice(0, 10) === `${y}-${mo}-${d}`) return clock;
+  const day = `${Number(d)} ${MONTHS[Number(mo) - 1]}`;
+  return today.slice(0, 4) === y ? `${day}, ${clock}` : `${day} ${y}, ${clock}`;
+}

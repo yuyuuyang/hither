@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readExif, parseExifDate, parseExifClock, parseOffset, NO_EXIF } from '../src/capture/exif.js';
-import { lastKnownZone, zoneLabel, normaliseTime } from '../src/model/time.js';
+import { lastKnownZone, zoneLabel, normaliseTime, shortWhen } from '../src/model/time.js';
 import { loudnessFromChannels, checkChosenSound, LOUDNESS_POINTS, MAX_SOUND_BYTES } from '../src/capture/sound.js';
 import { readPlaceAnswer, findPlace, confidenceWords } from '../src/capture/place.js';
 import { makeExifHeader } from './helpers/make-exif.js';
@@ -129,4 +129,14 @@ test('find on map: sends only the place name to /api/read, and fails on an error
   assert.equal(calls[0].init.method, 'POST');
   assert.deepEqual(JSON.parse(calls[0].init.body), { type: 'place', name: 'Gion' });
   await assert.rejects(findPlace('Gion', { fetchFn: async () => ({ ok: false, status: 503, json: async () => ({}) }) }));
+});
+
+test('the folded place-and-time line says the time in a few words', () => {
+  const today = '2026-11-30T09:00';
+  assert.equal(shortWhen('2026-11-30T15:02', today), '3:02 pm');
+  assert.equal(shortWhen('2026-11-30T00:05', today), '12:05 am');
+  assert.equal(shortWhen('2026-11-30T12:00', today), '12:00 pm');
+  assert.equal(shortWhen('2026-04-03T09:30', today), '3 Apr, 9:30 am');
+  assert.equal(shortWhen('2025-12-31T23:59', today), '31 Dec 2025, 11:59 pm');
+  assert.equal(shortWhen('', today), 'No time');
 });

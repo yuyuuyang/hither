@@ -35,7 +35,7 @@ async function loadMoments(trip) {
 
 function captureButton(trip) {
   return h('button', {
-    class: 'btn btn-capture', type: 'button', id: 'capture',
+    class: 'btn btn-primary btn-capture', type: 'button', id: 'capture',
     onclick: () => {
       // Come back to this cover, map or page after saving.
       rememberReturn(trip.id, location.hash);
@@ -82,15 +82,18 @@ export async function renderCover(root, trip) {
   setScreen(root, h('main', { class: 'page book' },
     h('a', { class: 'back-link', href: '#/' }, 'All trips'),
     flashNote(),
+    // The closed book, bound in the trip's cloth, its title on a printed
+    // label pasted on the front. The whole cover opens it.
     h('div', {
       class: 'cover',
       style: `--cover:${colours.cover};--band:${colours.band}`,
     },
-      h('span', { class: 'cover-band', 'aria-hidden': 'true' }),
-      h('h1', { class: 'cover-title' }, trip.name),
-      h('p', { class: 'cover-sub' }, fragmentCount
-        ? `${count(moments.length, 'moment')}, ${count(fragmentCount, 'fragment')}`
-        : 'No moments yet'),
+      h('div', { class: 'cover-label' },
+        h('h1', { class: 'cover-title' }, trip.name),
+        h('p', { class: 'cover-sub' }, fragmentCount
+          ? `${count(moments.length, 'moment')}, ${count(fragmentCount, 'fragment')}`
+          : 'No moments yet'),
+      ),
       h('a', { class: 'cover-open', href: `#${tripHash(trip)}/map` }, 'Open the book'),
     ),
     fragmentCount ? null : h('p', { class: 'body' }, 'No fragments yet. Tap Capture when something strikes you.'),
@@ -108,7 +111,7 @@ export async function renderEndpaper(root, trip) {
   setScreen(root, h('main', { class: 'page book' },
     h('a', { class: 'back-link', href: `#${tripHash(trip)}` }, 'Cover'),
     flashNote(),
-    h('div', { class: 'endpaper' },
+    h('div', { class: 'sheet endpaper' },
       h('h1', { class: 'endpaper-title' }, trip.name),
       moments.length
         ? [
@@ -175,7 +178,7 @@ function mapFigure(trip, moments, map) {
           ),
         )),
       ),
-      h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: () => closePanel(true) }, 'Close'),
+      h('button', { class: 'link', type: 'button', onclick: () => closePanel(true) }, 'Close'),
     );
     panel.hidden = false;
   }
@@ -212,6 +215,7 @@ function mapFigure(trip, moments, map) {
     h('div', { class: 'map-area' },
       svg('svg', { class: 'map-svg', viewBox: `0 0 ${MAP_W} ${MAP_H}`, 'aria-hidden': 'true', focusable: 'false' },
         svg('rect', { class: 'map-frame', x: 6, y: 6, width: MAP_W - 12, height: MAP_H - 12 }),
+        svg('rect', { class: 'map-frame map-frame-inner', x: 9, y: 9, width: MAP_W - 18, height: MAP_H - 18 }),
         routeLine,
         svg('g', { class: 'map-compass', transform: `translate(${MAP_W - 22} 30)` },
           svg('line', { x1: 0, y1: 8, x2: 0, y2: -8 }),
@@ -235,8 +239,8 @@ export async function renderPages(root, trip, momentId) {
   let index = Math.max(0, moments.findIndex((m) => m.id === momentId));
 
   const counter = h('p', { class: 'page-count', role: 'status' });
-  const prev = h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'prev-page' }, 'Previous');
-  const next = h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'next-page' }, 'Next');
+  const prev = h('button', { class: 'link link-on-table page-prev', type: 'button', id: 'prev-page' }, 'Previous');
+  const next = h('button', { class: 'link link-on-table page-next', type: 'button', id: 'next-page' }, 'Next');
   const pages = moments.map((m, i) => bookPage(trip, m, i, moments.length));
   const track = h('div', { class: 'page-track', role: 'region', 'aria-label': 'Pages, in the order they happened' }, pages);
 
@@ -278,9 +282,8 @@ export async function renderPages(root, trip, momentId) {
     h('a', { class: 'back-link', href: `#${tripHash(trip)}/map` }, 'Map and contents'),
     flashNote(),
     h('h1', { class: 'pages-title' }, trip.name),
-    counter,
     track,
-    h('div', { class: 'page-nav' }, prev, next),
+    h('div', { class: 'page-nav' }, prev, counter, next),
     captureButton(trip),
   ), trip.name);
 
@@ -291,7 +294,7 @@ export async function renderPages(root, trip, momentId) {
 function bookPage(trip, moment, i, total) {
   const headingId = `page-heading-${i}`;
   return h('section', { class: 'book-page', 'aria-labelledby': headingId, 'aria-roledescription': 'page' },
-    h('div', { class: 'book-sheet' },
+    h('div', { class: 'sheet book-sheet' },
       h('p', { class: 'sheet-num' }, `${i + 1} of ${total}`),
       h('h2', { class: 'sheet-place', id: headingId, tabindex: '-1' }, placeLabel(moment.place)),
       h('p', { class: 'sheet-when' }, `${whenLong(moment)} · ${count(moment.fragments.length, 'fragment')}`),

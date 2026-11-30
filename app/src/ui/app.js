@@ -10,6 +10,7 @@
 //   #/trip/<id>/capture/<type>    capture one Fragment
 //   #/trip/<id>/fragment/<fid>    change a Fragment's place or time
 import { makeTrip } from '../model/records.js';
+import { coverColours } from '../model/book.js';
 import * as db from '../store/db.js';
 import { h, setScreen, go, blobUrl, leaveScreen } from './dom.js';
 import { renderCaptureChooser, renderCapture, renderEditFragment } from './capture.js';
@@ -64,28 +65,42 @@ function blankCard() {
   );
 }
 
+// Each book in the pile sits a little off square, by an amount fixed per trip.
+// [sideways shift in px, turn in degrees, spine height in px]
+const SHIFTS = [[-6, -0.5, 66], [5, 0.4, 74], [-2, 0.2, 62], [7, -0.35, 70], [-8, 0.3, 78], [3, -0.25, 64]];
+
 async function renderHome(root) {
   const trips = await db.listTrips();
+  // The trips as a pile of books lying on the table, spine out, each bound in
+  // its own cloth with its name on a printed label.
   const list = trips.length
     ? h('section', { class: 'trips', 'aria-labelledby': 'trips-heading' },
-        h('h2', { id: 'trips-heading', class: 'section-title' }, 'Your trips'),
-        h('ul', { class: 'trip-list' },
-          trips.map((t) => h('li', {},
-            h('a', { class: 'trip-link', href: `#/trip/${encodeURIComponent(t.id)}` },
-              h('span', { class: 'trip-name' }, t.name),
-              h('span', { class: 'trip-date' }, `Started ${formatDate(t.createdAt)}`),
-            ),
-          )),
+        h('h2', { id: 'trips-heading', class: 'label label-on-table' }, 'Your trips'),
+        h('ul', { class: 'book-pile' },
+          trips.map((t, i) => {
+            const cloth = coverColours(t.id);
+            const [dx, turn, tall] = SHIFTS[i % SHIFTS.length];
+            return h('li', { style: `--cover:${cloth.cover};--band:${cloth.band};--dx:${dx}px;--turn:${turn}deg;--h:${tall}px;z-index:${trips.length - i}` },
+              h('a', { class: 'spine', href: `#/trip/${encodeURIComponent(t.id)}` },
+                h('span', { class: 'spine-label' },
+                  h('span', { class: 'spine-name' }, t.name),
+                  h('span', { class: 'spine-date' }, `Started ${formatDate(t.createdAt)}`),
+                ),
+              ),
+            );
+          }),
         ),
       )
     : null;
 
-  setScreen(root, h('main', { class: 'home' },
+  setScreen(root, h('main', { class: trips.length ? 'home has-trips' : 'home' },
     blankCard(),
-    h('h1', { class: 'title' }, 'Hither'),
-    h('p', { class: 'tagline' }, 'Keep the moments of a trip as postcards.'),
-    h('button', { class: 'btn', type: 'button', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
+    h('div', { class: 'home-words' },
+      h('h1', { class: 'title' }, 'Hither'),
+      h('p', { class: 'tagline' }, 'Keep the moments of a trip as postcards.'),
+    ),
     list,
+    h('button', { class: 'btn btn-primary', type: 'button', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
   ));
 }
 
@@ -120,18 +135,21 @@ function renderNewTrip(root) {
     }
   }
 
-  const form = h('form', { class: 'stack', onsubmit, novalidate: true },
-    h('label', { for: 'trip-name', class: 'label' }, 'Trip name'),
-    h('p', { id: 'trip-name-hint', class: 'hint' }, 'Where are you going? For example, "Japan".'),
-    input,
+  // A sheet of writing paper: the trip's name on a ruled line.
+  const form = h('form', { class: 'sheet writing', onsubmit, novalidate: true },
+    h('div', { class: 'stack-tight' },
+      h('label', { for: 'trip-name', class: 'prompt' }, 'Trip name'),
+      input,
+      h('p', { id: 'trip-name-hint', class: 'hint' }, 'Where are you going? For example, \u201cJapan\u201d.'),
+    ),
     error,
-    h('div', { class: 'actions' },
-      h('button', { class: 'btn', type: 'submit' }, 'Start the trip'),
-      h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => go('/') }, 'Cancel'),
+    h('div', { class: 'form-actions' },
+      h('button', { class: 'btn btn-primary', type: 'submit' }, 'Start the trip'),
+      h('a', { class: 'link', href: '#/' }, 'Cancel'),
     ),
   );
 
-  setScreen(root, h('main', { class: 'page' },
+  setScreen(root, h('main', { class: 'page page-centred' },
     h('h1', { class: 'page-title' }, 'Start a new trip'),
     form,
   ), 'Start a new trip');
@@ -141,7 +159,7 @@ function renderTripNotFound(root) {
   setScreen(root, h('main', { class: 'page' },
     h('h1', { class: 'page-title' }, 'Trip not found'),
     h('p', { class: 'body' }, 'This trip is not saved on this phone.'),
-    h('a', { class: 'btn btn-quiet', href: '#/' }, 'All trips'),
+    h('a', { class: 'link link-on-table', href: '#/' }, 'All trips'),
   ), 'Trip not found');
 }
 
@@ -189,7 +207,7 @@ function renderStorageProblem(root) {
   setScreen(root, h('main', { class: 'page' },
     h('h1', { class: 'page-title' }, 'Trips cannot be saved here'),
     h('p', { class: 'body', role: 'alert' }, storageMessage('loaded or saved')),
-    h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, 'Try again'),
+    h('button', { class: 'btn btn-primary', type: 'button', onclick: () => location.reload() }, 'Try again'),
   ), 'Trips cannot be saved here');
 }
 
@@ -199,7 +217,7 @@ function showError(root, err) {
   setScreen(root, h('main', { class: 'page' },
     h('h1', { class: 'page-title' }, 'Something went wrong'),
     h('p', { class: 'body', role: 'alert' }, messageFor(err, 'loaded')),
-    h('a', { class: 'btn btn-quiet', href: '#/' }, 'All trips'),
+    h('a', { class: 'link link-on-table', href: '#/' }, 'All trips'),
   ));
 }
 

@@ -1,313 +1,519 @@
-/* Postcard palette, taken from docs/develop/prototypes/postcard-3d/index.html */
+/* Hither: paper on a dark table (ticket 04b, the design pass).
+   Palette and feel from docs/develop/prototypes/postcard-3d and postcard-2d; paper recipes from the papercraft
+   skill (paper-ui.md sections 5-6, web-2d.md sections 5-6).
+   Rules: square corners everywhere (border-radius stays 0); ink, never pure dark; cream, never pure light;
+   one serif family; cut edge + contact shadow + cast shadow on sheets and cards only. */
 :root {
+  /* the table and the paper */
   --table: #1b1a1e;
-  --cream: #efe6d2;
-  --paper: #f3ebd9;
-  --print: #3b5f9c;
-  --pencil: #77706a;
-  --hand: #4a3527;
-  --post: #6b3550;
+  --table-lit: #2b2729;
+  --cream: #efe6d2;          /* sheets and cards */
+  --cream-card: #f3ebd9;     /* a card on a sheet, a step lighter */
+  --core: #f8f1e2;           /* lit edges and small highlights only, never a large fill */
+  --edge: #c9b893;           /* a card's thickness: a darker copy of the face */
+  --kraft: #d6c39c;
+  /* inks */
+  --ink: #3a2a1f;            /* warm dark ink: 10:1 on cream */
+  --ink-soft: #5f5040;       /* small and secondary text: 5.8:1 on cream */
+  --print: #3b5f9c;          /* print blue: 4.8:1 on cream */
+  --print-deep: #26406e;
+  --post: #6b3550;           /* postmark plum: 7:1 on cream */
   --stamp-bg: #8fa9b9;
-  --muted: #b9b2a3;
+  --ochre: #c4963f;
+  --muted: #b9b2a3;          /* secondary text on the table: 8:1 */
   --serif: Georgia, 'Times New Roman', serif;
-  --sans: Inter, -apple-system, 'Segoe UI', Arial, sans-serif;
+
+  /* paper recipe */
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .6' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .24 0 0 0 0 .15 .4 0 0 0 -.16'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  /* the cut edge: lit-side highlight inside, a 1 px dark line, a hair wider on the shaded side */
+  --cut: inset 1px 1px 0 rgb(248 241 226 / .75), 0 0 0 1px rgb(58 42 31 / .8), 1px 1px 0 1px rgb(58 42 31 / .8);
+  /* bookcloth: a fine weave */
+  --weave: repeating-linear-gradient(0deg, rgb(248 241 226 / .04) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(10 8 6 / .07) 0 1px, transparent 1px 3px);
+
+  /* the paper spring (web-2d.md section 6): rise with a 12 % overshoot; fall with one small slap */
+  --paper-up: linear(0, 0.024, 0.087, 0.18, 0.297, 0.431, 0.574, 0.72, 0.861, 0.993, 1.091, 1.124, 1.095, 1.032, 0.971,
+    0.936, 0.936, 0.964, 1.003, 1.033, 1.043, 1.032, 1.009, 0.986, 0.974, 0.975, 0.987, 1.002, 1.013, 1.016, 1.011,
+    1.003, 0.995, 0.992, 0.993, 0.996, 1, 1.002, 1.003, 1.002, 1);
+  --paper-down: linear(0, -0.02, -0.017, 0.003, 0.031, 0.065, 0.105, 0.15, 0.199, 0.251, 0.306, 0.362, 0.419, 0.477,
+    0.536, 0.594, 0.652, 0.708, 0.764, 0.818, 0.871, 0.922, 0.971, 0.997, 0.989, 0.986, 0.987, 0.991, 0.998, 1, 1, 1, 1);
+
+  /* What sits on the table: these change on a sheet of paper (.sheet below). */
+  --text: var(--cream);
+  --soft: var(--muted);
+  --link: var(--cream);
+  --focus: var(--cream);
+  --error: #f0bfa8;
+  --shade: 10 8 6;           /* shadow colour (rgb channels): near-black on the table, warm brown on paper */
   color-scheme: dark;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html, body {
-  margin: 0;
-  min-height: 100%;
-}
+html, body { margin: 0; min-height: 100%; }
 
 body {
-  background: radial-gradient(110% 80% at 50% 40%, #2b2729 0%, var(--table) 72%) fixed, var(--table);
-  color: var(--cream);
-  font-family: var(--sans);
+  /* the dark table under a lamp */
+  background: radial-gradient(110% 80% at 45% 30%, var(--table-lit) 0%, var(--table) 72%) fixed, var(--table);
+  color: var(--text);
+  font: 17px/1.5 var(--serif);
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.home {
-  min-height: 100vh;
-  min-height: 100dvh;
-  max-width: 480px;
-  margin: 0 auto;
-  padding: max(48px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  text-align: center;
+button, input, textarea, select { font-family: var(--serif); }
+
+/* One focus mark everywhere: a solid inked ring (cream on the table, plum on paper), at least 3:1. */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+h1:focus, h2:focus { outline: none; }
+
+[hidden] { display: none !important; }
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-/* Blank postcard. Square corners: border-radius stays 0 on every card. */
-.card {
-  width: 100%;
-  max-width: 320px;
-  aspect-ratio: 3 / 2;
+/* ------------------------------------------------------------------------------------------------
+   Surfaces */
+
+/* A sheet of paper lying on the table. */
+.sheet {
+  --text: var(--ink);
+  --soft: var(--ink-soft);
+  --link: var(--print);
+  --focus: var(--post);
+  --error: #8e2f2a;
+  --shade: 58 42 31;
+  color-scheme: light;
+  position: relative;
   border-radius: 0;
-  background: var(--paper);
-  box-shadow: 0 0 0 1px rgb(58 42 31 / .55), 1px 2px 0 1px #c9b893, 3px 6px 6px rgb(0 0 0 / .45), 16px 26px 48px rgb(0 0 0 / .5);
-  transform: rotate(-2deg);
-  display: grid;
-  grid-template-columns: 1fr 1px 1fr;
-  padding: 18px 16px;
-  margin-bottom: 12px;
-}
-.card::before { content: ''; grid-column: 2; grid-row: 1; background: #cdbf9e; }
-.card-msg { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding-right: 14px; }
-.card-addr { grid-column: 3; grid-row: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding-left: 14px; position: relative; }
-.card .line { display: block; height: 1px; background: #b8aa86; }
-.stamp {
-  position: absolute; top: 0; right: 0;
-  width: 34px; height: 40px;
-  border-radius: 0;
-  background: var(--stamp-bg);
-  outline: 2px dashed var(--paper);
-  outline-offset: -3px;
+  background: var(--fibre), var(--cream);
+  color: var(--text);
+  box-shadow: var(--cut), 1px 2px 0 var(--edge), 2px 4px 3px rgb(10 8 6 / .5), 14px 22px 36px rgb(10 8 6 / .45);
 }
 
-.title {
-  margin: 0;
-  font-family: var(--serif);
-  font-weight: 600;
-  font-size: 34px;
-  line-height: 1.1;
-  color: var(--paper);
-}
-
-.tagline {
-  margin: 0;
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 16px;
-  color: var(--muted);
-}
-
-.btn {
-  margin-top: 16px;
-  min-height: 48px;
-  padding: 12px 28px;
-  border: 0;
-  border-radius: 0;
-  background: var(--paper);
-  color: var(--print);
-  font: 600 15px var(--sans);
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.btn:focus-visible { outline: 2px dashed #ffc77a; outline-offset: 3px; }
-
-/* Screens from ticket 02: trip list, new trip, trip page. Square corners throughout. */
-.trips { width: 100%; margin-top: 28px; text-align: left; }
-.section-title {
-  margin: 0 0 8px;
-  font: 600 13px var(--sans);
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.trip-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid #3a3538; }
-.trip-link {
-  display: flex; flex-direction: column; justify-content: center; gap: 2px;
-  min-height: 56px; padding: 10px 4px;
-  border-bottom: 1px solid #3a3538;
-  color: var(--paper); text-decoration: none;
-}
-.trip-link:focus-visible, .back-link:focus-visible, .field:focus-visible { outline: 2px dashed #ffc77a; outline-offset: 3px; }
-.trip-name { font: 600 20px var(--serif); }
-.trip-date { font-size: 14px; color: var(--muted); }
-
-/* Buttons on plain pages keep their own width. */
-.page > .btn { align-self: flex-start; }
+/* Screens */
 .page {
   min-height: 100vh;
   min-height: 100dvh;
   max-width: 480px;
   margin: 0 auto;
-  padding: max(32px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
-  display: flex; flex-direction: column; gap: 12px;
+  padding: max(20px, env(safe-area-inset-top)) 22px max(32px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 18px;
 }
-.page-title { margin: 0; font: 600 30px/1.15 var(--serif); color: var(--paper); }
-.page-title:focus { outline: none; }
-.body { margin: 0; font-size: 16px; line-height: 1.5; color: var(--cream); }
-.hint { margin: 0; font-size: 14px; color: var(--muted); }
-.stack { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-.label { font: 600 15px var(--sans); color: var(--paper); }
-.field {
-  min-height: 48px; padding: 10px 12px;
-  border: 1px solid var(--muted); border-radius: 0;
-  background: var(--paper); color: var(--hand);
-  font: 18px var(--serif);
+/* A short screen (one sheet) sits in the middle of the table rather than at its top edge. */
+.page-centred { justify-content: center; padding-bottom: max(18vh, env(safe-area-inset-bottom)); }
+.page-title { margin: 0; font: 400 32px/1.15 var(--serif); letter-spacing: .005em; color: var(--cream); }
+.body { margin: 0; font-size: 17px; line-height: 1.5; color: var(--text); }
+.hint { margin: 0; font: italic 15px/1.45 var(--serif); color: var(--soft); }
+.page > .hint { margin-top: -10px; }
+.small-print { margin: 6px 0 0; font: italic 14px/1.45 var(--serif); color: var(--soft); }
+
+/* Labels: small capitals with a little letter-spacing. */
+.label {
+  font: 600 12.5px/1.3 var(--serif); letter-spacing: .12em; text-transform: uppercase; color: var(--soft);
 }
-.field[aria-invalid='true'] { border-color: #ffc77a; }
-.form-error { margin: 0; min-height: 1.2em; font-size: 14px; color: #ffc77a; }
-.form-error:empty { min-height: 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.actions .btn { margin-top: 4px; }
-.btn[disabled] { opacity: .6; cursor: default; }
-.btn-quiet { background: transparent; color: var(--paper); box-shadow: inset 0 0 0 1px var(--muted); }
-a.btn { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; text-decoration: none; }
+.label-note { margin-left: 4px; font-weight: 400; font-style: italic; font-size: 14px; letter-spacing: 0; text-transform: none; }
+.label-on-table { margin: 0; color: var(--muted); }
+/* A question printed on the sheet, above its writing lines. */
+.prompt { font: italic 20px/1.35 var(--serif); color: var(--text); }
+
 .back-link {
   align-self: flex-start;
   display: inline-flex; align-items: center;
-  min-height: 44px; padding: 0 4px; margin-left: -4px;
-  color: var(--muted); font-size: 15px; text-decoration: none;
+  min-height: 44px; padding: 0 6px; margin: 0 0 -8px -6px;
+  color: var(--muted); font: italic 16px var(--serif); text-decoration: none;
 }
-.back-link::before { content: '\2190'; margin-right: 6px; }
+.back-link::before { content: '\2190'; margin-right: 8px; font-style: normal; }
 
-/* Ticket 03: capture, the trip's moments, place and time. Square corners throughout. */
-.visually-hidden {
-  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+/* "Saved", after capturing: a quiet note on the table with a small plum diamond. */
+.flash { margin: 0; font: italic 16px var(--serif); color: var(--cream); }
+.flash:not(:empty)::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 10px 2px 2px;
+  background: #c98aa6; transform: rotate(45deg);
 }
-[hidden] { display: none !important; }
-.stack-tight { display: flex; flex-direction: column; gap: 6px; }
-.btn-capture { align-self: stretch !important; margin-top: 4px; }
-.btn-small { min-height: 44px; padding: 8px 14px; font-size: 13px; }
-.flash { margin: 0; font-size: 15px; color: #ffc77a; }
 .flash:empty { display: none; }
-.field-area { resize: vertical; line-height: 1.4; }
-.field-short { max-width: 10em; }
-.field:focus-visible, .choice-input:focus-visible + span, .check-input:focus-visible { outline: 2px dashed #ffc77a; outline-offset: 3px; }
 
-/* The five types */
-.type-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.type-btn {
-  display: flex; flex-direction: column; justify-content: center; gap: 2px;
-  min-height: 64px; padding: 10px 16px;
-  background: var(--paper); color: var(--hand); text-decoration: none; border-radius: 0;
+.form-error { margin: 0; font: italic 15px/1.45 var(--serif); color: var(--error); }
+.form-error:empty { display: none; }
+
+/* ------------------------------------------------------------------------------------------------
+   Buttons press like card. Sentence case; one primary action per screen; the rest are inked links. */
+.btn {
+  appearance: none; -webkit-appearance: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 48px; padding: 0 22px; margin: 0;
+  border: 0; border-radius: 0;
+  font: 400 17px/1.2 var(--serif); letter-spacing: .01em; text-transform: none; text-decoration: none;
+  color: var(--ink);
+  background: var(--fibre), var(--cream-card);
+  box-shadow: var(--cut), 1px 2px 0 var(--edge), 2px 3px 2px rgb(var(--shade) / .45);
+  cursor: pointer;
 }
-.type-btn:focus-visible { outline: 2px dashed #ffc77a; outline-offset: 3px; }
-.type-name { font: 600 20px var(--serif); color: var(--print); }
-.type-hint { font-size: 14px; color: var(--pencil); }
+.btn-primary {
+  font-weight: 600;
+  color: var(--cream-card); /* 5.4:1 on print blue */
+  background: var(--fibre), var(--print);
+  box-shadow: inset 1px 1px 0 rgb(248 241 226 / .3), 0 0 0 1px rgb(26 34 52 / .85), 1px 1px 0 1px rgb(26 34 52 / .85),
+    1px 2px 0 var(--print-deep), 2px 3px 2px rgb(var(--shade) / .45);
+}
+/* Pressed: the card moves onto the page by its own thickness; edge and shadow vanish. */
+.btn:active:not(:disabled) { transform: translate(1px, 2px); box-shadow: var(--cut), 1px 1px 1px rgb(var(--shade) / .4); }
+.btn-primary:active:not(:disabled) { box-shadow: inset 1px 1px 0 rgb(248 241 226 / .3), 0 0 0 1px rgb(26 34 52 / .85), 1px 1px 1px rgb(var(--shade) / .4); }
+.btn:disabled { opacity: .6; cursor: default; box-shadow: var(--cut); }
+.btn-primary:disabled { box-shadow: 0 0 0 1px rgb(26 34 52 / .85); }
+.btn-small { min-height: 44px; padding: 0 16px; font-size: 16px; }
 
-/* Choices: radio buttons drawn as square tiles, 44 px or more */
-.choices { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.choices-4 { grid-template-columns: 1fr 1fr; }
-.choices legend { margin-bottom: 6px; padding: 0; }
+/* Inked links, also for buttons that are secondary actions. */
+.link {
+  appearance: none; -webkit-appearance: none;
+  display: inline-flex; align-items: center;
+  min-height: 44px; padding: 0 2px; margin: 0;
+  border: 0; border-radius: 0; background: none;
+  font: italic 17px var(--serif); color: var(--link);
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  cursor: pointer;
+}
+.link:disabled { opacity: .5; cursor: default; text-decoration: none; }
+.link-on-table { --link: var(--cream); align-self: flex-start; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; margin-top: -8px; }
+.stack-tight { display: flex; flex-direction: column; gap: 6px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .type-card, .spine { transition: transform .08s, box-shadow .08s; }
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Writing paper: forms are sheets with ruled lines; fields are writing lines, not boxes. */
+.writing { display: flex; flex-direction: column; gap: 22px; padding: 24px 20px 18px; }
+/* An empty status line is kept on the page (a live region) but takes no room. */
+.writing > .hint:empty { margin-top: -22px; }
+@media (prefers-reduced-motion: no-preference) {
+  .writing, .endpaper { animation: sheet-in .9s var(--paper-up) both; transform-origin: 50% 100%; }
+  @keyframes sheet-in { from { transform: translateY(18px) rotate(-.8deg); } }
+}
+
+.field {
+  appearance: none; -webkit-appearance: none;
+  display: block; width: 100%; min-height: 44px; margin: 0;
+  padding: 6px 2px 5px;
+  border: 0; border-radius: 0;
+  border-bottom: 1px solid rgb(59 95 156 / .8);   /* a printed writing line, 3.9:1 on the sheet */
+  background: transparent;
+  color: var(--ink); font: 19px/1.4 var(--serif);
+}
+.field::placeholder { color: rgb(95 80 64 / .6); font-style: italic; }
+/* Focus: a quiet inked mark, a plum margin rule at the left and a darker line (7:1). */
+.field:focus-visible, .field:focus {
+  outline: none;
+  border-bottom: 2px solid var(--post);
+  padding-bottom: 4px;
+  box-shadow: inset 3px 0 0 var(--post);
+  padding-left: 10px;
+}
+.field[aria-invalid='true'] { border-bottom-color: var(--error); box-shadow: inset 3px 0 0 var(--error); padding-left: 10px; }
+.field-short { max-width: 9em; }
+/* Ruled lines inside the text area, scrolling with the writing. No resize handle. */
+.field-area {
+  resize: none;
+  min-height: 0;
+  padding: 0 2px;
+  line-height: 32px;
+  border-bottom: 0;
+  background: repeating-linear-gradient(to bottom, transparent 0 27px, rgb(59 95 156 / .6) 27px 28px, transparent 28px 32px);
+  background-attachment: local;
+}
+.field-area:focus, .field-area:focus-visible { border-bottom: 0; padding-bottom: 0; }
+input[type='datetime-local'].field { min-height: 44px; }
+input[type='datetime-local'].field::-webkit-calendar-picker-indicator { opacity: .55; }
+
+/* The save line at the foot of a sheet: one primary button and Cancel as a link, below a perforation. */
+.form-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px;
+  padding-top: 18px;
+  border-top: 1px dashed rgb(95 80 64 / .45);
+}
+
+/* Choices drawn as small cards: unpressed, or pressed flat with a filled print-blue diamond. */
+.choices { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.choices legend { float: left; grid-column: 1 / -1; width: 100%; margin: 0 0 -2px; padding: 0; }
 .choice {
   position: relative; display: flex; flex-direction: column; justify-content: center;
-  min-height: 52px; padding: 8px 12px; cursor: pointer;
-  box-shadow: inset 0 0 0 1px var(--muted); color: var(--paper); font-weight: 600;
+  min-height: 52px; padding: 8px 12px 8px 38px; cursor: pointer;
+  background: var(--fibre), var(--cream-card); color: var(--ink);
+  font-size: 17px; line-height: 1.25;
+  box-shadow: var(--cut), 1px 2px 0 var(--edge), 2px 3px 2px rgb(var(--shade) / .35);
 }
-.choice small { font-weight: 400; color: var(--muted); font-size: 13px; }
+.choice::before {
+  content: ''; position: absolute; left: 15px; top: 50%; width: 11px; height: 11px; margin-top: -6px;
+  transform: rotate(45deg); box-shadow: inset 0 0 0 1.5px var(--ink-soft);
+}
+.choice small { font-style: italic; font-size: 14px; color: var(--ink-soft); }
 .choice-input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.choice:has(.choice-input:checked) { background: var(--paper); color: var(--print); box-shadow: none; }
-.choice:has(.choice-input:checked) small { color: var(--pencil); }
-.choice:has(.choice-input:focus-visible) { outline: 2px dashed #ffc77a; outline-offset: 3px; }
-.check { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--paper); font-weight: 600; cursor: pointer; }
-.check-input { width: 24px; height: 24px; margin: 0; accent-color: var(--print); border-radius: 0; }
+.choice:has(.choice-input:checked) {
+  transform: translate(1px, 2px); color: var(--print);
+  box-shadow: var(--cut), 1px 1px 1px rgb(var(--shade) / .35);
+}
+.choice:has(.choice-input:checked)::before { background: var(--print); box-shadow: inset 0 0 0 1.5px var(--print); }
+.choice:has(.choice-input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
 
-/* Image and sound */
-.preview img { display: block; max-width: 100%; max-height: 50vh; border-radius: 0; box-shadow: 0 0 0 1px rgb(58 42 31 / .55), 3px 6px 6px rgb(0 0 0 / .45); }
-.recorder { display: flex; align-items: center; gap: 16px; }
-.recorder .btn { margin-top: 0; }
-.btn-record[aria-pressed='true'] { background: #ffc77a; color: var(--table); }
-.timer { font: 600 24px var(--sans); font-variant-numeric: tabular-nums; color: var(--paper); }
-.player { width: 100%; }
+.check { display: flex; align-items: center; gap: 14px; min-height: 44px; color: var(--text); cursor: pointer; }
+.check-input {
+  appearance: none; -webkit-appearance: none; flex: none;
+  display: grid; place-content: center;
+  width: 22px; height: 22px; margin: 0; border: 0; border-radius: 0;
+  background: var(--cream-card); box-shadow: inset 0 0 0 1.5px var(--ink-soft);
+  cursor: pointer;
+}
+.check-input:checked { background: var(--print); box-shadow: none; }
+.check-input:checked::after {
+  content: ''; width: 6px; height: 11px; margin-top: -3px;
+  border: solid var(--cream-card); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
+}
 
-/* Place and time (folded on capture screens) */
-.pt { border-top: 1px solid #3a3538; border-bottom: 1px solid #3a3538; margin-top: 8px; }
+/* Place and time: one folded line, "Nishiki Market · 3:02 pm · Change", that opens the editor. */
+.pt { border-top: 1px dashed rgb(95 80 64 / .45); margin-bottom: -8px; }
 .pt summary {
-  display: flex; flex-direction: column; justify-content: center;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
   min-height: 52px; padding: 6px 0; cursor: pointer; list-style: none;
 }
 .pt summary::-webkit-details-marker { display: none; }
-.pt summary:focus-visible { outline: 2px dashed #ffc77a; outline-offset: 3px; }
-.pt-title { font: 600 15px var(--sans); color: var(--paper); }
-.pt-title::after { content: ' \25BE'; color: var(--muted); }
-.pt[open] .pt-title::after { content: ' \25B4'; }
-.pt-summary { font-size: 14px; color: var(--muted); }
-.pt > .stack-tight { padding-bottom: 14px; }
-.pt .actions .btn { margin-top: 0; }
+.pt-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 16px var(--serif); color: var(--ink-soft); }
+.pt-line::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 12px 2px 2px;
+  background: var(--post); transform: rotate(45deg);
+}
+.pt-place { font-style: normal; color: var(--ink); }
+.pt-change {
+  flex: none; font: italic 16px var(--serif); color: var(--print);
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+}
+.pt-when-open, .pt[open] .pt-when-closed { display: none; }
+.pt[open] .pt-when-open { display: inline; }
+.pt-body { display: flex; flex-direction: column; gap: 18px; padding: 6px 0 14px; }
+.pt-body > .hint:empty { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  /* the editor unfolds from the line's crease */
+  .pt[open] .pt-body { animation: unfold .8s var(--paper-up) both; transform-origin: 50% 0; }
+  @keyframes unfold { from { transform: perspective(800px) rotateX(-80deg); opacity: 0; } 30% { opacity: 1; } }
+}
 /* "Find on map": the AI's suggested point, waiting to be confirmed (R22). */
-.suggestion { padding: 10px 12px; border: 1px dashed var(--muted); }
-.suggestion .body { font-size: 15px; }
+.suggestion { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 6px; border: 1px dashed var(--print); }
+.suggestion .body { font-size: 16px; }
+.suggestion .actions { gap: 8px 22px; }
 /* A photo with no time zone: ask the person to check the time. */
-.zone-note { color: #ffc77a; }
+.zone-note { color: var(--post); }
 
-/* The trip's moments */
-.moment-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 22px; }
-.moment-place { margin: 0; font: 600 20px var(--serif); color: var(--paper); }
-.moment-meta { margin: 2px 0 8px; font-size: 14px; color: var(--muted); }
-.fragment-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid #3a3538; }
+/* Image and sound */
+.preview { align-self: center; }
+.preview img {
+  display: block; max-width: 100%; max-height: 46vh; border-radius: 0;
+  padding: 7px; background: var(--fibre), var(--core);
+  box-shadow: var(--cut), 2px 3px 2px rgb(var(--shade) / .4), 8px 12px 18px rgb(var(--shade) / .25);
+  transform: rotate(-1.2deg);
+}
+.recorder { display: flex; align-items: center; gap: 20px; }
+/* Record: a round plum mark; while recording, a square stop mark. */
+.btn-record::before { content: ''; width: 12px; height: 12px; background: var(--post); clip-path: circle(50%); }
+.btn-record.is-recording::before { clip-path: none; width: 11px; height: 11px; }
+.timer { font: italic 26px var(--serif); font-variant-numeric: tabular-nums; color: var(--ink); }
+.player { width: 100%; }
+
+/* ------------------------------------------------------------------------------------------------
+   Home: the blank postcard, the name, and the trips as a pile of books. */
+.home {
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: max(40px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 22px;
+  text-align: center;
+}
+.home.has-trips { justify-content: flex-start; padding-top: max(36px, env(safe-area-inset-top)); gap: 20px; }
+.home-words { display: flex; flex-direction: column; gap: 4px; }
+.home .btn-primary { margin-top: 6px; min-width: 200px; }
+
+/* The blank postcard, back side up. */
+.card {
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 3 / 2;
+  border-radius: 0;
+  background: var(--fibre), var(--cream);
+  box-shadow: var(--cut), 1px 2px 0 var(--edge), 3px 6px 5px rgb(10 8 6 / .5), 16px 26px 44px rgb(10 8 6 / .5);
+  transform: rotate(-2deg);
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  padding: 18px 16px;
+  margin-bottom: 10px;
+}
+.has-trips .card { max-width: 236px; padding: 14px 12px; margin-bottom: 4px; }
+.card::before { content: ''; grid-column: 2; grid-row: 1; background: rgb(59 95 156 / .55); }
+.card-msg { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding-right: 14px; }
+.card-addr { grid-column: 3; grid-row: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding-left: 14px; position: relative; }
+.has-trips .card-msg, .has-trips .card-addr { gap: 10px; }
+.card .line { display: block; height: 1px; background: rgb(59 95 156 / .45); }
+.stamp {
+  position: absolute; top: 0; right: 0;
+  width: 34px; height: 40px;
+  border-radius: 0;
+  background: var(--stamp-bg);
+  outline: 2px dotted var(--cream);
+  outline-offset: -1px;
+}
+/* The postmark struck across the stamp: two plum rings. */
+.stamp::after {
+  content: ''; position: absolute; left: -30px; top: 4px; width: 44px; height: 44px; opacity: .7;
+  background: radial-gradient(circle, transparent 0 15px, var(--post) 15.5px 16.5px, transparent 17px 20px, var(--post) 20.5px 21.5px, transparent 22px);
+}
+.has-trips .stamp { width: 26px; height: 31px; }
+.has-trips .stamp::after { left: -26px; top: -2px; transform: scale(.74); }
+
+.title { margin: 0; font: 400 46px/1.05 var(--serif); letter-spacing: .01em; color: var(--cream); }
+.tagline { margin: 0; font: italic 17px/1.45 var(--serif); color: var(--muted); }
+
+.trips { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 6px; }
+.book-pile { list-style: none; margin: 0; padding: 0 0 8px; width: 100%; display: flex; flex-direction: column; }
+.book-pile li { position: relative; width: 90%; margin: 0 auto; transform: translateX(var(--dx, 0)) rotate(var(--turn, 0deg)); }
+/* A book lying flat, spine toward you: cloth, the head and tail bands, two gilt rules, a printed label. */
+.spine {
+  display: flex; align-items: center; justify-content: center;
+  min-height: var(--h, 66px); padding: 8px 34px;
+  text-decoration: none; color: var(--ink);
+  background:
+    linear-gradient(to right, var(--band) 0 7px, transparent 7px calc(100% - 7px), var(--band) calc(100% - 7px)),
+    linear-gradient(to right, transparent 0 17px, rgb(196 150 63 / .6) 17px 18px, transparent 18px calc(100% - 18px),
+      rgb(196 150 63 / .6) calc(100% - 18px) calc(100% - 17px), transparent calc(100% - 17px)),
+    linear-gradient(to bottom, rgb(248 241 226 / .12), transparent 35%, transparent 65%, rgb(10 8 6 / .28)),
+    var(--weave), var(--cover);
+  box-shadow: inset 0 1px 0 rgb(248 241 226 / .12), 0 0 0 1px rgb(10 8 6 / .6), 0 3px 3px rgb(10 8 6 / .45), 10px 14px 22px rgb(10 8 6 / .25);
+}
+.spine:active { transform: translate(1px, 1px); }
+.spine-label {
+  display: flex; flex-direction: column; align-items: center; min-width: 64%;
+  padding: 4px 16px 5px;
+  background: var(--fibre), var(--cream);
+  box-shadow: inset 1px 1px 0 rgb(248 241 226 / .7), 0 0 0 1px rgb(10 8 6 / .55);
+}
+.spine-name { font: 18px/1.25 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+.spine-date { font: italic 13.5px/1.35 var(--serif); color: var(--ink-soft); }
+
+/* ------------------------------------------------------------------------------------------------
+   Capture: the five types as small cut-paper cards in a grid. */
+.type-grid { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 16px; }
+.type-cell { --tilt: 0deg; }
+.type-cell:nth-child(1) { --tilt: -.7deg; }
+.type-cell:nth-child(2) { --tilt: .5deg; }
+.type-cell:nth-child(3) { --tilt: .35deg; }
+.type-cell:nth-child(4) { --tilt: -.45deg; }
+.type-cell:nth-child(5) { --tilt: .25deg; grid-column: 1 / -1; }
+.type-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  height: 100%; min-height: 128px; padding: 16px 14px 14px;
+  background: var(--fibre), var(--cream);
+  color: var(--ink); text-decoration: none;
+  box-shadow: var(--cut), 1px 2px 0 var(--edge), 2px 4px 3px rgb(10 8 6 / .5), 10px 16px 26px rgb(10 8 6 / .4);
+  transform: rotate(var(--tilt));
+  --focus: var(--cream);
+}
+.type-cell-sense .type-card { flex-direction: row; align-items: center; gap: 16px; min-height: 92px; }
+.type-card:active { transform: rotate(var(--tilt)) translate(1px, 2px); box-shadow: var(--cut), 1px 1px 1px rgb(10 8 6 / .45); }
+.type-icon { width: 54px; height: 54px; flex: none; overflow: visible; }
+.type-text { display: flex; flex-direction: column; gap: 2px; }
+.type-name { font: 20px/1.2 var(--serif); color: var(--ink); }
+.type-hint { font: italic 14.5px/1.35 var(--serif); color: var(--ink-soft); }
+
+/* A saved Fragment in a list. */
+.fragment-list { list-style: none; margin: 0; padding: 0; border-top: 1px dashed rgb(95 80 64 / .45); }
 .fragment-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 56px; padding: 8px 4px; border-bottom: 1px solid #3a3538;
-  color: var(--cream); text-decoration: none;
+  min-height: 56px; padding: 10px 2px;
+  border-bottom: 1px dashed rgb(95 80 64 / .45);
+  color: var(--text); text-decoration: none;
 }
-.fragment-row:focus-visible { outline: 2px dashed #ffc77a; outline-offset: 3px; }
-.fragment-row-static { border-top: 1px solid #3a3538; }
-.fragment-preview { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; flex-wrap: wrap; }
-.fragment-type { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.fragment-text { flex-basis: 100%; font: 16px/1.35 var(--serif); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.fragment-edit { flex: none; font-size: 13px; color: var(--muted); text-decoration: underline; }
-.thumb { width: 54px; height: 40px; object-fit: cover; border-radius: 0; background: var(--paper); }
-.bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 28px; width: 72px; }
-.bars span { flex: 1; background: var(--stamp-bg); min-height: 2px; }
+.fragment-row-static { border-top: 0; border-bottom: 0; padding-top: 0; }
+.fragment-preview { display: flex; align-items: center; gap: 4px 12px; min-width: 0; flex: 1; flex-wrap: wrap; }
+.fragment-type { font: 600 11.5px/1.3 var(--serif); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); }
+.fragment-text { flex-basis: 100%; font: 17px/1.4 var(--serif); color: var(--text); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.fragment-edit {
+  flex: none; max-width: 6.5em; text-align: right;
+  font: italic 14px/1.3 var(--serif); color: var(--link);
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+}
+.thumb {
+  width: 58px; height: 42px; object-fit: cover; border-radius: 0; padding: 3px;
+  background: var(--core);
+  box-shadow: 0 0 0 1px rgb(58 42 31 / .6), 1px 2px 2px rgb(58 42 31 / .3);
+}
+.bars { display: inline-flex; align-items: center; gap: 2px; height: 30px; width: 74px; }
+.bars span { flex: 1; background: var(--post); min-height: 2px; opacity: .85; }
 
-/* Ticket 04: the book (cover, map endpaper, contents, pages). Square corners throughout. */
-.book .btn-capture { margin-top: 8px; }
+/* ------------------------------------------------------------------------------------------------
+   The book: cover, map endpaper and contents, pages. */
+.book .btn-capture { align-self: stretch; }
 
-/* The closed cover. Its two colours are set per trip (--cover, --band). */
+/* The closed cover, bound in the trip's cloth (--cover, --band), its title on a printed label. */
 .cover {
   position: relative;
   align-self: center;
-  width: min(100%, 300px);
+  width: min(100%, 290px);
   aspect-ratio: 3 / 4;
-  margin: 8px 0 4px;
+  margin: auto 0;
   border-radius: 0;
-  background: var(--cover, #3d3a48);
-  box-shadow: inset 10px 0 0 rgb(0 0 0 / .22), inset 11px 0 0 rgb(255 255 255 / .08),
-    0 0 0 1px rgb(0 0 0 / .4), 4px 8px 10px rgb(0 0 0 / .45), 16px 26px 48px rgb(0 0 0 / .5);
-  display: flex; flex-direction: column; justify-content: center; align-items: center;
-  gap: 10px; padding: 32px 28px 32px 38px; text-align: center;
+  display: flex; flex-direction: column; align-items: stretch;
+  background:
+    /* the hinge groove beside the spine */
+    linear-gradient(to right, transparent 0 15px, rgb(10 8 6 / .4) 15px 16px, rgb(248 241 226 / .1) 16px 17px, transparent 17px),
+    /* lamp light from the upper left */
+    linear-gradient(150deg, rgb(248 241 226 / .1), transparent 45%, rgb(10 8 6 / .18)),
+    var(--weave), var(--fibre), var(--cover, #2e3a5c);
+  box-shadow: inset 1px 1px 0 rgb(248 241 226 / .14), 0 0 0 1px rgb(10 8 6 / .65),
+    2px 3px 0 var(--band, #1f2840), 3px 5px 0 rgb(10 8 6 / .35),
+    5px 8px 6px rgb(10 8 6 / .5), 18px 28px 48px rgb(10 8 6 / .55);
+  --focus: var(--cream);
 }
-.cover-band { position: absolute; left: 10px; right: 0; top: 18%; height: 10px; background: var(--band, #c8a27a); }
-.cover-title {
-  margin: 0; font: 600 32px/1.15 Georgia, 'Times New Roman', serif;
-  color: var(--paper); overflow-wrap: anywhere;
+.cover-label {
+  margin: 21% 11% 0 calc(17px + 9%);
+  padding: 22px 16px 18px;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  text-align: center;
+  background: var(--fibre), var(--cream);
+  box-shadow: inset 1px 1px 0 rgb(248 241 226 / .75), 0 0 0 1px rgb(10 8 6 / .55), 1px 1px 0 1px rgb(10 8 6 / .3), 2px 3px 3px rgb(10 8 6 / .3);
+  outline: 1px solid var(--band, #1f2840); outline-offset: -6px;
 }
-.cover-title:focus { outline: none; }
-.cover-sub { margin: 0; font: italic 15px var(--serif); color: var(--cream); opacity: .85; }
+.cover-title { margin: 0; font: 400 28px/1.15 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+.cover-sub { margin: 0; font: italic 15px/1.35 var(--serif); color: var(--ink-soft); }
+.cover-sub::before { content: ''; display: block; width: 36px; height: 1px; margin: 0 auto 10px; background: var(--band, #1f2840); opacity: .7; }
 .cover-open {
-  min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; margin-top: 18px;
-  color: var(--paper); font: 600 13px var(--sans); letter-spacing: .08em; text-transform: uppercase;
-  text-decoration: none; box-shadow: inset 0 0 0 1px var(--band, var(--muted));
+  margin: auto 0 9% 17px; align-self: center;
+  min-height: 44px; display: inline-flex; align-items: center; padding: 0 10px;
+  font: italic 16px var(--serif); color: var(--cream); text-decoration: none; letter-spacing: .02em;
 }
-/* The whole cover opens the book. */
-.cover-open::after { content: ''; position: absolute; inset: 0; }
-.cover:has(.cover-open:focus-visible) { outline: 2px dashed #ffc77a; outline-offset: 4px; }
+.cover-open::before { content: ''; width: 18px; height: 1px; margin-right: 10px; background: currentColor; opacity: .7; }
+.cover-open::after { content: ''; position: absolute; inset: 0; }   /* the whole cover opens the book */
+.cover:has(.cover-open:focus-visible) { outline: 2px solid var(--cream); outline-offset: 5px; }
 .cover-open:focus-visible { outline: none; }
+.cover:active { transform: translate(1px, 2px); }
 
-/* The endpaper: a sheet of paper with the map and the contents. */
-.endpaper {
-  background: var(--paper); color: var(--hand);
-  padding: 18px 16px 20px; border-radius: 0;
-  box-shadow: 0 0 0 1px rgb(58 42 31 / .55), 3px 6px 6px rgb(0 0 0 / .45);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .endpaper { animation: endpaper-open .35s ease-out; transform-origin: left center; }
-  @keyframes endpaper-open { from { opacity: 0; transform: perspective(900px) rotateY(-12deg); } }
-}
-.endpaper-title { margin: 0 0 8px; font: 600 24px/1.2 var(--serif); color: var(--print); }
-.endpaper-title:focus { outline: none; }
-.endpaper-heading {
-  margin: 18px 0 4px; font: 600 13px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--print);
-}
-.small-print { margin: 6px 0 0; font-size: 13px; line-height: 1.4; color: var(--pencil); }
+/* The endpaper: a sheet with the map and the contents. */
+.endpaper { padding: 20px 16px 20px; }
+.endpaper-title { margin: 0 0 10px; font: 400 26px/1.2 var(--serif); color: var(--print); }
+.endpaper-heading { margin: 22px 0 6px; font: 600 12.5px/1.3 var(--serif); letter-spacing: .12em; text-transform: uppercase; color: var(--print); }
 
 .map { margin: 0; }
 .map-area { position: relative; width: 100%; aspect-ratio: 320 / 240; }
 .map-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.map-frame { fill: none; stroke: var(--print); stroke-width: 1; }
-.map-route { fill: none; stroke: var(--print); stroke-width: 1.6; stroke-dasharray: 5 4; stroke-linejoin: round; }
+.map-frame { fill: none; stroke: var(--print); stroke-width: 1.2; }
+.map-frame-inner { stroke-width: .5; opacity: .7; }
+.map-route { fill: none; stroke: var(--print); stroke-width: 1.5; stroke-dasharray: 5 4; stroke-linejoin: round; opacity: .9; }
 .map-compass line { stroke: var(--print); stroke-width: 1.2; }
-.map-compass text { fill: var(--print); font: 600 9px var(--sans); }
+.map-compass text { fill: var(--print); font: italic 10px var(--serif); }
 
 /* Places on the map: 44 px tap targets, centred on the spot. */
 .map-pin {
@@ -315,76 +521,71 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; alig
   display: flex; align-items: center; justify-content: center;
   padding: 0; border: 0; background: none; cursor: pointer; text-decoration: none;
 }
-.map-pin:focus-visible { outline: 2px dashed var(--post); outline-offset: 0; }
+.map-pin:focus-visible { outline-offset: 0; }
+/* A plum postmark square with the moment's number. */
 .pin-dot {
-  min-width: 22px; height: 22px; padding: 0 4px; border-radius: 0;
+  min-width: 23px; height: 23px; padding: 0 5px; border-radius: 0;
   display: flex; align-items: center; justify-content: center;
-  background: var(--post); color: var(--paper); font: 600 12px var(--sans);
-  box-shadow: 0 0 0 2px var(--paper);
+  background: var(--post); color: var(--cream-card); font: 600 13px var(--serif);
+  box-shadow: inset 1px 1px 0 rgb(248 241 226 / .3), 0 0 0 1px rgb(58 42 31 / .8), 1px 2px 2px rgb(58 42 31 / .35);
 }
 /* A place visited more than once: a small stack of cards. */
 .stack-mini {
   position: absolute; left: 50%; top: 50%; width: 26px; height: 18px; border-radius: 0;
-  background: var(--cream); box-shadow: 0 0 0 1px var(--hand);
+  background: var(--cream-card); box-shadow: 0 0 0 1px rgb(58 42 31 / .8), 1px 1px 1px rgb(58 42 31 / .3);
   transform: translate(calc(-50% + var(--k) * 3px), calc(-50% - var(--k) * 3px));
 }
 .stack-label {
   position: relative; z-index: 1; transform: translate(6px, -6px);
-  padding: 1px 4px; background: var(--post); color: var(--paper); font: 600 11px var(--sans); white-space: nowrap;
+  padding: 1px 5px; background: var(--post); color: var(--cream-card); font: 600 12px var(--serif); white-space: nowrap;
+  box-shadow: 0 0 0 1px rgb(58 42 31 / .8);
 }
 .map-stack[aria-expanded='true'] .stack-label { background: var(--print); }
 
-.stack-panel { margin-top: 8px; padding: 10px 0 2px; border-top: 1px dashed var(--print); }
-.stack-title { margin: 0 0 8px; font: 600 15px var(--serif); color: var(--hand); }
-.stack-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.stack-panel { margin-top: 8px; padding: 12px 0 0; border-top: 1px dashed var(--print); }
+.stack-title { margin: 0 0 10px; font: 17px var(--serif); color: var(--ink); }
+.stack-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; }
 .stack-card {
-  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px 6px 8px;
-  border-radius: 0; background: var(--cream); color: var(--hand); text-decoration: none; font-size: 14px;
-  box-shadow: 0 0 0 1px rgb(58 42 31 / .55), 2px 3px 4px rgb(0 0 0 / .25);
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px 6px 10px;
+  border-radius: 0; background: var(--fibre), var(--cream-card); color: var(--ink); text-decoration: none; font-size: 15px;
+  box-shadow: var(--cut), 1px 2px 0 var(--edge), 2px 3px 3px rgb(58 42 31 / .3);
 }
-.stack-card:focus-visible { outline: 2px dashed var(--post); outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) {
-  .stack-cards li { animation: fan-out .25s ease-out both; animation-delay: calc(var(--k) * 40ms); }
+  .stack-cards li { animation: fan-out .6s var(--paper-up) both; animation-delay: calc(var(--k) * 60ms); }
   @keyframes fan-out { from { opacity: 0; transform: translate(calc(var(--k) * -12px), -6px) rotate(-3deg); } }
 }
-.stack-panel .btn-small { margin-top: 10px; color: var(--hand); box-shadow: inset 0 0 0 1px var(--pencil); }
+.stack-panel .link { margin-top: 4px; }
 
 /* The contents list */
-.contents { list-style: none; margin: 0; padding: 0; border-top: 1px solid #cdbf9e; }
+.contents { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgb(59 95 156 / .5); }
 .contents-row {
-  display: grid; grid-template-columns: 2.2em 1fr; column-gap: 6px; align-items: baseline;
-  min-height: 52px; padding: 8px 2px; border-bottom: 1px solid #cdbf9e;
-  color: var(--hand); text-decoration: none;
+  display: grid; grid-template-columns: 2em 1fr; column-gap: 8px; align-items: baseline;
+  min-height: 54px; padding: 9px 2px;
+  border-bottom: 1px dashed rgb(95 80 64 / .45);
+  color: var(--ink); text-decoration: none;
 }
-.contents-row:focus-visible { outline: 2px dashed var(--post); outline-offset: 2px; }
-.contents-num { grid-row: span 2; font: 600 16px var(--serif); color: var(--post); }
-.contents-place { font: 600 17px var(--serif); color: var(--hand); }
-.contents-when { font-size: 14px; color: var(--pencil); }
+.contents-num { grid-row: span 2; font: italic 18px var(--serif); color: var(--post); }
+.contents-place { font: 18px/1.3 var(--serif); color: var(--ink); }
+.contents-when { font: italic 14.5px/1.4 var(--serif); color: var(--ink-soft); }
 .contents-note { font-style: italic; }
 
 /* The pages: one per Moment, swiped sideways. */
-.book-pages { gap: 8px; }
-.pages-title { margin: 0; font: 600 22px/1.2 var(--serif); color: var(--paper); }
-.page-count { margin: 0; font-size: 14px; color: var(--muted); }
+.book-pages { gap: 14px; }
+.pages-title { margin: 0; font: 400 26px/1.2 var(--serif); color: var(--cream); }
+.page-count { margin: 0; font: italic 15px var(--serif); color: var(--muted); text-align: center; }
 .page-track {
   display: flex; overflow-x: auto; overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory; scrollbar-width: none;
+  /* room for the sheet's shadows inside the scroller */
+  margin: 0 -22px; padding: 2px 0 26px;
 }
 .page-track::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: no-preference) { .page-track { scroll-behavior: smooth; } }
-.book-page { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; padding: 4px 4px 12px; }
-.book-sheet {
-  min-height: 52vh; padding: 18px 16px; border-radius: 0;
-  background: var(--paper); color: var(--hand);
-  box-shadow: 0 0 0 1px rgb(58 42 31 / .55), 3px 6px 6px rgb(0 0 0 / .45);
-}
-.sheet-num { margin: 0; font: 600 13px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--post); }
-.sheet-place { margin: 4px 0 2px; font: 600 24px/1.2 var(--serif); color: var(--print); }
-.sheet-place:focus { outline: none; }
-.sheet-when { margin: 0 0 12px; font-size: 14px; color: var(--pencil); }
-.sheet-fragments { border-top-color: #cdbf9e; }
-.book-sheet .fragment-row { color: var(--hand); border-bottom-color: #cdbf9e; }
-.book-sheet .fragment-type, .book-sheet .fragment-edit { color: var(--pencil); }
-.book-sheet .fragment-row:focus-visible { outline-color: var(--post); }
-.page-nav { display: flex; justify-content: space-between; gap: 12px; }
-.page-nav .btn { margin-top: 0; flex: 1; }
+.book-page { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; padding: 4px 22px 0; }
+.book-sheet { min-height: 52vh; padding: 20px 18px 16px; }
+.sheet-num { margin: 0; font: 600 12px/1.3 var(--serif); letter-spacing: .12em; text-transform: uppercase; color: var(--post); }
+.sheet-place { margin: 6px 0 2px; font: 400 26px/1.2 var(--serif); color: var(--print); }
+.sheet-when { margin: 0 0 14px; font: italic 15px/1.4 var(--serif); color: var(--ink-soft); }
+.page-nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: -8px; }
+.page-nav .link { min-width: 72px; }
+.page-next { justify-content: flex-end; }

@@ -1,5 +1,5 @@
 // The Trip keepsake, the book (ticket 04, spec R6, R7, R26): the cover's
-// colours, the map endpaper's drawing (where each Moment's dot goes, the
+// bookcloth, the map endpaper's drawing (where each Moment's dot goes, the
 // Route, and stacks where a place was visited more than once), and the words
 // used in the contents list.
 //
@@ -15,20 +15,32 @@ export const REPEAT_PLACE_METRES = MOMENT_DISTANCE_METRES;
 // Cover colours
 
 /**
- * Two placeholder cover colours, worked out from the trip id so a trip always
- * gets the same ones. Ticket 10 replaces these with the AI's palettes.
- * - cover: the cloth of the cover, dark enough for paper-coloured writing
- * - band: a lighter colour for the band across it
- * @returns {{cover: string, band: string}} hex colours like "#3d4a5c"
+ * The bookcloths a cover can be bound in: a small fixed set of deep, muted
+ * cloths (spec R8: paper and postcards, never bright). The title is printed on
+ * a cream label pasted on the cloth, so no writing sits on the cloth itself.
+ * - cover: the cloth
+ * - band: a darker thread of the same cloth, for the spine's hinge and the
+ *   rules printed round the label
+ */
+export const BOOKCLOTHS = [
+  { name: 'deep indigo', cover: '#2e3a5c', band: '#1f2840' },
+  { name: 'oxblood', cover: '#5c2328', band: '#3e171b' },
+  { name: 'forest', cover: '#2f4a3b', band: '#1f3328' },
+  { name: 'ochre', cover: '#8a6526', band: '#5e4419' },
+  { name: 'slate', cover: '#3d4a55', band: '#29323a' },
+  { name: 'plum', cover: '#4f2a42', band: '#361c2d' },
+  { name: 'umber', cover: '#4c3424', band: '#332318' },
+];
+
+/**
+ * The trip's bookcloth, picked from BOOKCLOTHS by the trip id, so a trip is
+ * always bound in the same cloth. Ticket 10 may later tint it from the AI's
+ * palettes.
+ * @returns {{name: string, cover: string, band: string}} hex colours like "#2e3a5c"
  */
 export function coverColours(tripId) {
   const n = hashString(String(tripId || ''));
-  const hue = n % 360;
-  const bandHue = (hue + 30 + ((n >>> 9) % 60)) % 360;
-  return {
-    cover: hslToHex(hue, 30 + ((n >>> 3) % 15), 24 + ((n >>> 6) % 7)),
-    band: hslToHex(bandHue, 22 + ((n >>> 12) % 14), 58 + ((n >>> 15) % 10)),
-  };
+  return { ...BOOKCLOTHS[n % BOOKCLOTHS.length] };
 }
 
 function hashString(text) {
@@ -39,16 +51,6 @@ function hashString(text) {
     h = Math.imul(h, 0x01000193) >>> 0;
   }
   return h >>> 0;
-}
-
-function hslToHex(h, s, l) {
-  s /= 100;
-  l /= 100;
-  const k = (n) => (n + h / 30) % 12;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  const hex = (x) => Math.round(x * 255).toString(16).padStart(2, '0');
-  return `#${hex(f(0))}${hex(f(8))}${hex(f(4))}`;
 }
 
 // ---------------------------------------------------------------------------

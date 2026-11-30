@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  projectPoints, groupPlaces, layoutMap, routePath, coverColours, timeOfDay, localHour, placeLabel, spreadPoints,
+  projectPoints, groupPlaces, layoutMap, routePath, coverColours, BOOKCLOTHS, timeOfDay, localHour, placeLabel, spreadPoints,
   REPEAT_PLACE_METRES,
 } from '../src/model/book.js';
 
@@ -102,17 +102,32 @@ test('layout: two moments in a row at one place make no zero-length step', () =>
   assert.equal(map.route.length, 2);
 });
 
-test('cover colours are the same every time for a trip and differ between trips', () => {
+test('cover cloth: the same every time for a trip, always from the fixed set of bookcloths', () => {
+  assert.ok(BOOKCLOTHS.length >= 6 && BOOKCLOTHS.length <= 8);
   const a = coverColours('trip-a');
   assert.deepEqual(coverColours('trip-a'), a);
   assert.match(a.cover, /^#[0-9a-f]{6}$/);
   assert.match(a.band, /^#[0-9a-f]{6}$/);
-  assert.notDeepEqual(coverColours('trip-b'), a);
-  // The cover is dark enough for paper-coloured writing (lightness under 40%).
-  for (const id of ['x', 'trip-a', 'Japan', '123e4567-e89b-12d3-a456-426614174000']) {
-    const hex = coverColours(id).cover;
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-    assert.ok((Math.max(r, g, b) + Math.min(r, g, b)) / 2 / 255 < 0.4, hex);
+  const ids = Array.from({ length: 60 }, (_, i) => `trip-${i}`).concat(['x', 'Japan', '123e4567-e89b-12d3-a456-426614174000']);
+  const used = new Set();
+  for (const id of ids) {
+    const c = coverColours(id);
+    assert.ok(BOOKCLOTHS.some((b) => b.cover === c.cover && b.band === c.band && b.name === c.name), id);
+    used.add(c.name);
+  }
+  // Different trips get different cloths (not every trip the same one).
+  assert.ok(used.size >= 5, [...used].join(', '));
+  // Changing the returned object does not change the set.
+  coverColours('trip-a').cover = '#123456';
+  assert.deepEqual(coverColours('trip-a'), a);
+});
+
+test('cover cloths are deep enough to read as cloth behind a cream label (lightness under 40%)', () => {
+  for (const { cover, band } of BOOKCLOTHS) {
+    for (const hex of [cover, band]) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      assert.ok((Math.max(r, g, b) + Math.min(r, g, b)) / 2 / 255 < 0.4, hex);
+    }
   }
 });
 
