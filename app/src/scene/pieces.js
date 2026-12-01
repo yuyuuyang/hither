@@ -92,6 +92,31 @@ export function addPieces(H, life, elements, { P, r, ink, RIVER_Z }) {
     card(P2.fromDrawing((g) => { g.beginPath(); g.moveTo(-6, 0); g.quadraticCurveTo(0, 3.4, 6, 0); g.lineTo(6, 0.6); g.quadraticCurveTo(0, 4, -6, 0.6); g.closePath(); g.fill(); for (let x = -4.5; x <= 4.5; x += 1.5) D.rect(g, x - 0.08, 0.3, 0.16, 3 - Math.abs(x) * 0.45); }, { w: 12.4, h: 4.4, name: 'bridge' }),
       flat('#7a5236'), { x: at(-8, 8), z: RIVER_Z(0) - 0.4 });
   }
+  // indoor things: pots and bowls on the floor and the table, a cup, a stack of books, a plant
+  const pot = (w, h) => P2.fromDrawing((g) => { g.beginPath(); g.moveTo(-w * 0.35, 0); g.bezierCurveTo(-w * 0.75, h * 0.3, -w * 0.6, h * 0.8, -w * 0.22, h * 0.88); g.lineTo(-w * 0.26, h); g.lineTo(w * 0.26, h); g.lineTo(w * 0.22, h * 0.88); g.bezierCurveTo(w * 0.6, h * 0.8, w * 0.75, h * 0.3, w * 0.35, 0); g.closePath(); g.fill(); }, { w: w * 1.6, h: h * 1.05, name: 'pot' });
+  const clay = (base, glaze) => (Pc) => { const { box } = Pc; Pc.gradient(P2.shade(base, 0.12), P2.shade(base, -0.16), 0.2); if (glaze) Pc.layer((g) => { g.fillRect(box.x0 - 1, box.y0 + box.h * 0.5, box.w + 2, box.h); }, glaze, { depth: 0.6 }); };
+  if (has('pottery')) {
+    for (const [w, h, b, gl] of [[1.8, 2.4, '#b07f5c', '#86a796'], [1.3, 1.6, '#8e6247', null], [2.2, 1.2, '#c49a74', '#3f4c6b'], [1.5, 2, '#b07f5c', null]])
+      card(pot(w, h), clay(b, gl), { x: at(-24, 24), z: at(-4, 1), yaw: (r() - 0.5) * 0.5 });
+    // a potter's wheel with a half-made bowl
+    card(P2.fromDrawing((g) => { D.rect(g, -1.2, 0, 2.4, 1.4); D.rect(g, -0.14, 1.35, 0.28, 0.35); D.ell(g, 0, 1.75, 1.3, 0.2); D.poly(g, [[-0.7, 1.85], [0.7, 1.85], [0.55, 2.4], [-0.55, 2.4]]); }, { w: 2.8, h: 2.6, name: 'wheel' }),
+      (Pc) => { Pc.gradient('#7f5536', '#5e3c25', 0.3); Pc.layer((g) => { g.beginPath(); g.moveTo(-0.7, 1.85); g.lineTo(0.7, 1.85); g.lineTo(0.55, 2.4); g.lineTo(-0.55, 2.4); g.fill(); }, '#8e6247', { depth: 1 }); },
+      { x: at(-6, 6), z: -5, scale: 1.6 });
+  }
+  if (has('cup')) {
+    card(P2.fromDrawing((g) => { D.poly(g, [[-0.45, 0], [0.45, 0], [0.55, 0.9], [-0.55, 0.9]]); g.beginPath(); g.ellipse(0.7, 0.5, 0.25, 0.25, 0, 0, 7); g.fill(); }, { w: 1.6, h: 1, name: 'cup' }),
+      clay('#efe6d2', '#86a796'), { x: at(14, 22), z: -8.6, base: 3.5, scale: 1.4 });
+  }
+  if (has('books')) {
+    card(P2.fromDrawing((g) => { D.rect(g, -1.4, 0, 2.8, 0.45); D.rect(g, -1.2, 0.45, 2.4, 0.4); D.rect(g, -1.3, 0.85, 2.5, 0.42); }, { w: 3, h: 1.4, name: 'books' }),
+      (Pc) => { Pc.fill('#6b3550'); Pc.layer((g) => { g.fillRect(-1.2, 0.45, 2.4, 0.4); }, '#3f4c6b', { depth: 0.6 }); Pc.layer((g) => { g.fillRect(-1.3, 0.85, 2.5, 0.42); }, '#c4963f', { depth: 0.6 }); },
+      { x: at(-14, 14), z: at(-3, 1), yaw: (r() - 0.5) * 0.4, scale: 1.4 });
+  }
+  if (has('plant')) {
+    card(P2.fromDrawing((g) => { D.poly(g, [[-0.5, 0], [0.5, 0], [0.62, 0.8], [-0.62, 0.8]]); D.rect(g, -0.08, 0.6, 0.16, 0.8); for (let i = 0; i < 7; i++) { const a = -1.15 + i * 0.383; D.ell(g, Math.sin(a) * 0.62, 1.3 + Math.cos(a) * 0.62, 0.2, 0.7); } }, { w: 3, h: 2.9, name: 'plant' }),
+      (Pc) => { const { box } = Pc; Pc.gradient('#6f7d52', '#56653f', 0); Pc.layer((g) => { g.fillRect(box.x0 - 1, box.y0 - 1, box.w + 2, 1.8); }, '#b07f5c', { depth: 0.7 }); },
+      { x: at(-30, 30), z: at(-3, 2), cross: true, sway: 0.3, scale: 1.6 });
+  }
   // things that move
   if (has('rain')) life.fallers({ count: 140, cut: 'streak', streak: true, colors: ['#c9d6e0', '#e3ebf0'], size: [0.08, 0.12], fall: [6, 8], sway: 0.05, tumble: 0, land: 0.4, day: 1, night: 1 });
   if (has('snow')) life.fallers({ count: 90, cut: 'flake', colors: ['#fbf7ef', '#eef2f4'], size: [0.1, 0.16], fall: [0.5, 0.9], day: 1, night: 1 });

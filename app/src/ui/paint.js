@@ -162,6 +162,27 @@ const OUTLINES = {
   },
   // a plain with a mountain range on its horizon: drawn with the mountain outline (the look the student picked, version 7)
   'plain-mountains'(r) { return OUTLINES.mountains(r); },
+  // beach: a long low shore with a soft dune at one end and the waterline
+  beach(r) {
+    const pts = [], left = r() < 0.5;
+    for (let i = 0; i <= 80; i++) { const t = i / 80, u = left ? t : 1 - t, dune = 0.42 * Math.max(0, 1 - u / 0.4) ** 1.6; pts.push([t, Math.min(1, t / 0.04, (1 - t) / 0.04) * (0.18 + dune + 0.02 * Math.sin(t * 40))]); }
+    return pts;
+  },
+  // city: a skyline of blocks and a few towers
+  city(r) {
+    const pts = [[0.03, 0.1]]; let x = 0.05;
+    while (x < 0.94) {
+      const w = 0.035 + r() * 0.06, tall = r() < 0.25, h = (tall ? 0.7 + r() * 0.25 : 0.3 + r() * 0.3) * Math.sin(Math.PI * Math.min(1, x + w / 2)) ** 0.4, x2 = Math.min(0.95, x + w);
+      pts.push([x, h]); if (tall && r() < 0.5) pts.push([(x + x2) / 2 - 0.004, h], [(x + x2) / 2, h + 0.08], [(x + x2) / 2 + 0.004, h]); pts.push([x2, h]); x = x2;
+    }
+    return [...pts, [0.97, 0.1]];
+  },
+  // indoors: an arched window, the room glimpsed through it
+  indoors() {
+    const pts = [[0.24, 0.02], [0.24, 0.6]];
+    for (let i = 0; i <= 24; i++) { const a = Math.PI - (i / 24) * Math.PI; pts.push([0.5 + Math.cos(a) * 0.26, 0.6 + Math.sin(a) * 0.36]); }
+    return [...pts, [0.76, 0.6], [0.76, 0.02]];
+  },
   // two or three rolling humps
   hills(r) {
     const ph = [r() * 6, r() * 6], pts = [];

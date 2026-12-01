@@ -57,7 +57,8 @@ const P = (() => {
     sun: P2.mix(base.sun, warmest, 0.6),
     hills: base.hills.map((h, k) => P2.mix(h, byLight[Math.min(byLight.length - 1, 1 + k)], 0.28)) };
 })();
-const form = landformFor(M);   // the shape of the land: mountains, hills, plain, water or town
+const form = landformFor(M);   // the shape of the land: mountains, hills, plain, water or town, or indoors (a room)
+const INDOOR = form === 'indoors', BEACH = form === 'beach', CITY = form === 'city';
 const place = placeLabel(M.place), day = formatInZone(M.start, tz, { day: 'numeric', month: 'short' });
 const no = `No. ${String(index + 1).padStart(2, '0')}`;
 const byType = (t) => M.fragments.filter((f) => f.type === t);
@@ -95,6 +96,23 @@ const RIVER_Z = (x) => -10.6 + Math.sin(x / 11 + 0.8) * 0.9;
 
 // the ground: the Moment's paper, the route's dashed line winding through, the words printed beside it
 H.printGround(({ g, ppu, X, Z, washes, drifts, rnd }) => {
+  if (INDOOR) {
+    // a wooden floor of printed boards, warm, with a soft rug under the pieces
+    const wood = P2.mix('#b98f62', P.sun, 0.15);
+    g.fillStyle = wood; g.fillRect(X(-70), Z(-20), X(70) - X(-70), Z(30) - Z(-20));
+    for (let z = -20, k = 0; z < 30; z += 1.6, k++) {
+      g.fillStyle = P2.rgba(P2.shade(wood, k % 2 ? -0.08 : 0.05), 0.9); g.fillRect(X(-70), Z(z), X(70) - X(-70), 1.5 * ppu);
+      g.strokeStyle = P2.rgba('#6b4a33', 0.35); g.lineWidth = 0.05 * ppu; g.beginPath(); g.moveTo(X(-70), Z(z)); g.lineTo(X(70), Z(z)); g.stroke();
+      for (let x = -70 + (k % 3) * 4; x < 70; x += 9 + rnd() * 6) { g.beginPath(); g.moveTo(X(x), Z(z)); g.lineTo(X(x), Z(z + 1.6)); g.stroke(); }
+    }
+    g.fillStyle = P2.rgba(P.hills[1], 0.55); g.fillRect(X(-24), Z(-6), X(24) - X(-24), Z(6) - Z(-6));
+    g.strokeStyle = P2.rgba('#fbf7ef', 0.7); g.lineWidth = 0.25 * ppu; g.strokeRect(X(-23), Z(-5), X(23) - X(-23), Z(5) - Z(-5));
+  } else if (BEACH || CITY) {
+    const base = BEACH ? '#e9d7ae' : '#b9b1a3';
+    washes(BEACH ? ['#efe0bc', '#e4cfa2', '#efe0bc', '#f3e8cc'] : ['#bdb5a6', '#aea596', '#c4bcae', '#b2aa9b']);
+    drifts((x, y) => { g.fillStyle = rnd() < 0.5 ? P2.rgba(P2.shade(base, -0.15), 0.3) : P2.rgba('#ffffff', 0.25); g.beginPath(); g.ellipse(x, y, 0.6 + rnd(), 0.4 + rnd() * 0.6, rnd() * 3, 0, 7); g.fill(); }, { n: 5000 });
+    if (CITY) { g.strokeStyle = P2.rgba('#6f675b', 0.35); g.lineWidth = 0.06 * ppu; for (let z = -16; z < 30; z += 2.2) { g.beginPath(); g.moveTo(X(-70), Z(z)); g.lineTo(X(70), Z(z)); g.stroke(); } }
+  } else {
   washes([P.rim, P.hills[0], P.rim, P.sky[1]]);
   // soft field patches, like a printed map of the land around the stop
   for (let i = 0; i < 70; i++) {
@@ -108,9 +126,12 @@ H.printGround(({ g, ppu, X, Z, washes, drifts, rnd }) => {
   // the riverbank: a pale band the river runs along
   g.fillStyle = P2.rgba(P.rim, 0.95); g.beginPath();
   for (let x = -64; x <= 64; x += 1) g.lineTo(X(x), Z(RIVER_Z(x) - 3.2)); for (let x = 64; x >= -64; x -= 1) g.lineTo(X(x), Z(RIVER_Z(x) + 3.2)); g.closePath(); g.fill();
+  }
   drifts((x, y) => { g.fillStyle = rnd() < 0.5 ? P2.rgba(P.hills[1], 0.25) : P2.rgba('#ffffff', 0.25); g.beginPath(); g.ellipse(x, y, 1.4 + rnd() * 2, 1 + rnd() * 1.2, rnd() * 3, 0, 7); g.fill(); }, { n: 2600 });
+  if (!INDOOR) {
   g.strokeStyle = P2.rgba('#9f9078', 0.9); g.lineWidth = 0.22 * ppu; g.setLineDash([0.4 * ppu, 1.0 * ppu]); g.lineCap = 'round';
   g.beginPath(); for (let x = -62; x <= 62; x += 1) { const z = -2 + Math.sin(x / 9) * 3.2; x === -62 ? g.moveTo(X(x), Z(z)) : g.lineTo(X(x), Z(z)); } g.stroke(); g.setLineDash([]);
+  }
   const lines = words.length ? wrap(words[0].text, 46).slice(0, 7) : [];
   g.fillStyle = P2.rgba(INK, 0.8); g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `italic ${Math.round(0.6 * ppu)}px ${TEXT_FONT}`;
   lines.forEach((s, i) => g.fillText(s, X(-11), Z(3.2 + i * 0.92)));
@@ -124,7 +145,7 @@ H.printGround(({ g, ppu, X, Z, washes, drifts, rnd }) => {
 });
 
 // the sky, a wide card at the back, with the sun printed on it
-H.popup(P2.shape.rect(170, 60), (Pc) => {
+if (!INDOOR) H.popup(P2.shape.rect(170, 60), (Pc) => {
   Pc.gradient(P.sky[1], P.sky[0], Math.PI / 2);
   Pc.layer((g) => { g.beginPath(); g.ellipse(-16 + r() * 32, 42, 3.4, 3.4, 0, 0, 7); g.fill(); }, P.sun, { depth: 0.5, shadow: 0.4 });
   Pc.marks('dot', { color: '#ffffff', alpha: 0.25, size: 0.02, density: 0.3 });
@@ -141,8 +162,8 @@ const PROFILE = {
 };
 const HEIGHT = { mountains: 1.35, hills: 1, plain: 0.55, water: 0.6, town: 0.7 }[form] ?? 1;
 // a plain with mountains on its horizon: rolling rows inside (its pale upper part shows as misty peaks on the route; the look the student picked)
-const rowForm = (n) => form === 'plain-mountains' ? 'hills' : form === 'town' && n < 4 ? 'plain' : form;
-const rowHeight = (n) => form === 'plain-mountains' ? 1 : form === 'town' && n < 4 ? 0.7 : HEIGHT;
+const rowForm = (n) => form === 'plain-mountains' ? 'hills' : form === 'town' && n < 4 ? 'plain' : BEACH ? 'hills' : CITY ? 'town' : form;
+const rowHeight = (n) => form === 'plain-mountains' ? 1 : form === 'town' && n < 4 ? 0.7 : CITY ? 1.25 - n * 0.08 : BEACH ? 1 : HEIGHT;
 // three torn-paper ridges in the Moment's colours, the same as around its stop on the home route
 const ridgeOf = (f, w, h, seed) => {
   const rr = rng(seed), ph = [rr() * 6, rr() * 6, rr() * 6], prof = PROFILE[f] || PROFILE.hills;
@@ -152,23 +173,62 @@ const ridgeOf = (f, w, h, seed) => {
     pts.push([w / 2, 0]); D.poly(g, pts);
   }, { w: w + 1, h: h * 1.05, res: 5, name: 'ridge' });
 };
-[[-40, 26, 0, 150, 0.16], [-32, 21, 0, 140, 0.04], [-25, 17, 1, 128, 0], [-19, 12.5, 2, 124, 0], [-13.6, 8, 3, 120, 0]].forEach(([z, hgt, k, w, lift], n) => {
+(INDOOR ? [] : BEACH ? [[-40, 9, 0, 150, 0.16], [-36, 6, 1, 140, 0.08]] : [[-40, 26, 0, 150, 0.16], [-32, 21, 0, 140, 0.04], [-25, 17, 1, 128, 0], [-19, 12.5, 2, 124, 0], [-13.6, 8, 3, 120, 0]]).forEach(([z, hgt, k, w, lift], n) => {
   // in a town only the nearest row is rooftops; the rows behind stay low hills
   H.popup(ridgeOf(rowForm(n), w, hgt * rowHeight(n), seedOf(M.id) + n + 1), (Pc) => {
-    Pc.gradient(P2.shade(P.hills[k], 0.08 + lift), P2.shade(P.hills[k], -0.1 + lift), Math.PI / 2);
-    Pc.marks('dot', { color: P2.shade(P.hills[k], -0.3), alpha: 0.25, size: 0.025, density: 0.4 });
+    const c = CITY ? P2.mix(['#5b6178', '#4c5168', '#424760', '#383c52', '#2f3346'][n], P.hills[k], 0.15) : P.hills[k];
+    Pc.gradient(P2.shade(c, 0.08 + lift), P2.shade(c, -0.1 + lift), Math.PI / 2);
+    Pc.marks('dot', { color: P2.shade(c, -0.3), alpha: 0.25, size: 0.025, density: 0.4 });
+    if (CITY) {   // lit windows, more of them in the nearer rows
+      const wr = rng(seedOf(M.id) + 200 + n), { box } = Pc;
+      Pc.layer((g) => { for (let x = box.x0 + 1; x < box.x1 - 1; x += 1.1) for (let y = 1; y < box.h * 0.85; y += 1.3) if (wr() < 0.22 + n * 0.05) g.fillRect(x, y, 0.45, 0.6); }, '#f6d58a', { depth: 0.3, shadow: 0 });
+    }
     Pc.rim({ color: P.rim });
   }, { x: 0, z, res: z < -30 ? 0.4 : 0.6 });
 });
 // small cut-paper trees on the nearest ridge line, as on the home route
 r = rng(seedOf(M.id) + 9);
 const tree = (s) => P2.fromDrawing((g) => { D.poly(g, [[-0.5 * s, 0], [0.5 * s, 0], [0, 2.3 * s]]); D.rect(g, -0.06 * s, 0, 0.12 * s, 0.4 * s); }, { w: s * 1.2, h: s * 2.4, name: 'tree' });
-for (let i = 0; i < 22; i++) {
+for (let i = 0; i < (INDOOR || BEACH || CITY ? 0 : 22); i++) {
   const far = i >= 14, s = far ? 0.9 + r() * 0.8 : 1.2 + r() * 1.6, x = -60 + (far ? (i - 14) * 16 : i * 9) + (r() - 0.5) * 6;
   const z = far ? -22 - r() * 2 : -13 - r() * 2.5;
   H.popup(tree(s), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.06), P2.shade(P.hills[3], -0.12), 0); Pc.rim(); }, { x, z, cross: true, sway: 0.3 });
 }
-for (const x of [-44, -37, 38, 46]) H.popup(tree(1.6 + r() * 0.8), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.04), P2.shade(P.hills[3], -0.14), 0); Pc.rim(); }, { x, z: 2 + r() * 3, cross: true, sway: 0.35 });
+for (const x of INDOOR || BEACH || CITY ? [] : [-44, -37, 38, 46]) H.popup(tree(1.6 + r() * 0.8), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.04), P2.shade(P.hills[3], -0.14), 0); Pc.rim(); }, { x, z: 2 + r() * 3, cross: true, sway: 0.35 });
+
+// indoors: a room. A cream back wall with a window onto soft hills, a shelf of pots, a table and a warm lamp.
+if (INDOOR) {
+  const wall = P2.mix('#efe4cc', P.sky[0], 0.25);
+  H.popup(P2.shape.rect(150, 24), (Pc) => {
+    const { g } = Pc;
+    Pc.gradient(P2.shade(wall, 0.04), P2.shade(wall, -0.08), Math.PI / 2);
+    Pc.marks('dot', { color: P2.shade(wall, -0.25), alpha: 0.18, size: 0.02, density: 0.3 });
+    for (const wx of [-30, 0, 30]) {   // windows onto the Moment's own hills
+      Pc.layer((gg) => { gg.fillRect(wx - 6.5, 8, 13, 11); }, '#7a5236', { depth: 0.8 });
+      Pc.draw(() => {
+        const sky = g.createLinearGradient(0, 19, 0, 9); sky.addColorStop(0, P.sky[0]); sky.addColorStop(1, P.sky[1]);
+        g.fillStyle = sky; g.fillRect(wx - 6, 8.5, 12, 10);
+        g.fillStyle = P.hills[1]; g.beginPath(); g.moveTo(wx - 6, 8.5); for (let t = 0; t <= 12; t += 0.5) g.lineTo(wx - 6 + t, 11.5 + Math.sin(t * 0.7 + wx) * 1.1); g.lineTo(wx + 6, 8.5); g.fill();
+        g.fillStyle = P.hills[3]; g.beginPath(); g.moveTo(wx - 6, 8.5); for (let t = 0; t <= 12; t += 0.5) g.lineTo(wx - 6 + t, 10 + Math.sin(t * 1.1 + wx * 2) * 0.6); g.lineTo(wx + 6, 8.5); g.fill();
+        g.fillStyle = '#7a5236'; g.fillRect(wx - 0.12, 8.5, 0.24, 10); g.fillRect(wx - 6, 13.4, 12, 0.24);
+      });
+    }
+    Pc.innerShade('#6b5a44', { alpha: 0.25, blurPx: 18 });
+  }, { x: 0, z: -18, res: 0.5 });
+  // a shelf of pots against the wall
+  const shelfPts = P2.fromDrawing((g) => {
+    D.rect(g, -9, 0, 0.3, 9); D.rect(g, 8.7, 0, 0.3, 9); D.rect(g, -9, 0, 18, 0.3); D.rect(g, -9, 4.4, 18, 0.3); D.rect(g, -9, 8.7, 18, 0.3);
+    for (const [bx, y, bw, bh] of [[-7, 0.3, 0.7, 1.4], [-4.6, 0.3, 0.9, 1.1], [-2, 0.3, 0.6, 1.8], [1.2, 0.3, 1, 1.2], [4.4, 0.3, 0.7, 1.6], [7, 0.3, 0.6, 1.1], [-6, 4.7, 0.8, 1.3], [-2.8, 4.7, 0.6, 2], [0.6, 4.7, 1, 1], [3.8, 4.7, 0.7, 1.5], [6.6, 4.7, 0.8, 1.2]])
+      D.poly(g, [[bx - bw * 0.7, y], [bx + bw * 0.7, y], [bx + bw, y + bh * 0.6], [bx + bw * 0.5, y + bh], [bx - bw * 0.5, y + bh], [bx - bw, y + bh * 0.6]]);
+  }, { w: 18.4, h: 9.3, name: 'shelf' });
+  H.popup(shelfPts, (Pc) => { Pc.fill('#8a5a3a'); Pc.marks('hatch', { color: '#5e3c25', alpha: 0.3, size: 0.05 }); Pc.rim(); }, { x: -34, z: -15.5 });
+  // a low table, the lamp above it
+  H.popup(P2.fromDrawing((g) => { D.rect(g, -6, 3, 12, 0.5); D.rect(g, -5.4, 0, 0.4, 3); D.rect(g, 5, 0, 0.4, 3); }, { w: 12.4, h: 3.6, name: 'table' }),
+    (Pc) => { Pc.gradient('#9a6a44', '#6b4a33', 0); Pc.rim(); }, { x: 18, z: -9 });
+  H.popup(P2.fromDrawing((g) => { D.rect(g, -0.08, 0, 0.16, 7); D.poly(g, [[-1.3, 7], [1.3, 7], [0.7, 8.4], [-0.7, 8.4]]); }, { w: 2.8, h: 8.6, name: 'lamp' }),
+    (Pc) => { Pc.fill('#4a3424'); Pc.layer((g) => { g.beginPath(); g.moveTo(-1.3, 7); g.lineTo(1.3, 7); g.lineTo(0.7, 8.4); g.lineTo(-0.7, 8.4); g.fill(); }, '#f2d39a', { depth: 0.7 }); Pc.rim(); }, { x: 30, z: -11 });
+  H.lamp(30, 7.2, -10.6);
+}
 
 // the fragments, spread along the walk from left to right
 let slot = 0;
@@ -232,7 +292,7 @@ for (const w of words.slice(1)) {
 }
 // fresh grass along the front: slotted crosses that sway
 r = rng(seedOf(M.id) + 21);
-for (let i = 0; i < 10; i++) {
+for (let i = 0; i < (INDOOR || CITY ? 0 : BEACH ? 5 : 10); i++) {
   const rr = rng(seedOf(M.id) + 30 + i);
   H.popup(P2.fromDrawing((g) => { for (let k = 0; k < 6; k++) { const x = -0.8 + k * 0.32, hh = 0.9 + rr() * 1.1, lean = (rr() - 0.5) * 0.5; D.poly(g, [[x - 0.1, 0], [x + 0.1, 0], [x + lean, hh]]); } D.rect(g, -0.9, 0, 1.8, 0.12); }, { w: 2.2, h: 2.2, name: 'tuft' }),
     (Pc) => { Pc.gradient(P.hills[1], P.hills[2], 0); Pc.rim(); }, { x: -40 + i * 9 + (r() - 0.5) * 4, z: 2 + r() * 4, cross: true, sway: 0.7, scale: 0.9 + r() * 0.5 });
@@ -258,7 +318,15 @@ const water = (() => {
   for (let i = 0; i < 70; i++) { g.fillStyle = P2.rgba(rr() < 0.7 ? light : P.sun, 0.45 + rr() * 0.45); const x = rr() * 512, y = 6 + rr() * 52, w = 18 + rr() * 60; g.beginPath(); g.ellipse(x, y, w / 2, 1.2 + rr() * 1.6, 0, 0, 7); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 1); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
-{
+if (BEACH) {
+  // the sea: a wide printed sheet from the shore to the horizon, its waves rolling in; a foam line at the edge
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(150, 30), new THREE.MeshLambertMaterial({ map: water }));
+  water.repeat.set(10, 6); sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.03, -27); sea.receiveShadow = true; H.scene.add(sea);
+  const foam = new THREE.Mesh(new THREE.PlaneGeometry(150, 0.5, 300, 1), new THREE.MeshLambertMaterial({ color: '#fbf7ef' }));
+  foam.rotation.x = -Math.PI / 2; foam.position.set(0, 0.05, -12.2); H.scene.add(foam);
+  H.onStep((t) => { foam.position.z = -12.2 + Math.sin(t * 0.8) * 0.5; water.offset.y = (water.offset.y + 0.0008) % 1; });
+}
+if (!INDOOR && !BEACH && !CITY) {
   const geo = new THREE.PlaneGeometry(132, 4.4, 264, 1), pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i); pos.setY(i, pos.getY(i) - (RIVER_Z(x) + 10.6)); }
   geo.rotateX(-Math.PI / 2); geo.translate(0, 0.03, -10.6);
@@ -275,11 +343,12 @@ const water = (() => {
 
 // The living air, chosen by the Moment's mood; every kind fades between day and evening with the pull tab.
 const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: 3.6, seed: seedOf(M.id) % 100000, wind: [1, 0.15] });
-life.flock({ size: 5, every: mood === 'warm' ? 9 : 14, cross: 16, height: 3.4, span: 70, colors: ['#4a4038', '#5a5048'], day: 1, night: 1.6 });
-life.cloudShadows({ count: 4, alpha: 0.1, speed: 0.4, day: 1, night: 0 });
-life.mist({ count: 8, y: 1.2, alpha: 0.12, color: P.sky[0], day: 0.7, night: 1.3 });
+if (INDOOR) life.motes({ count: 70, colors: ['#fbf1d8', '#f3e2b8'], size: [0.02, 0.03], speed: [0.04, 0.1], rise: 0.02, height: [0.5, 3], near: 14, day: 1, night: 0.6 });   // dust in the lamplight
+else if (!CITY) life.flock({ size: 5, every: mood === 'warm' ? 9 : 14, cross: 16, height: 3.4, span: 70, colors: ['#4a4038', '#5a5048'], day: 1, night: 1.6 });
+if (!INDOOR) life.cloudShadows({ count: 4, alpha: 0.1, speed: 0.4, day: 1, night: 0 });
+if (!INDOOR && !CITY) life.mist({ count: 8, y: 1.2, alpha: 0.12, color: P.sky[0], day: 0.7, night: 1.3 });
 life.motes({ count: 22, colors: ['#fff6c8', '#ffe7a0'], glow: 0.8, size: [0.025, 0.04], height: [0.3, 1.8], near: 14, day: 0, night: 1 });   // fireflies at evening
-if (mood === 'fresh') {
+if (INDOOR) { /* the room keeps its dust only */ } else if (mood === 'fresh') {
   life.flyers({ count: 6, colors: ['#f4e3a0', '#f7f1e2', '#e9c8c8'], size: 0.24, day: 1, night: 0 });
   life.fallers({ count: 14, cut: 'petal', colors: ['#f6e6e2', '#f2d8d4', '#fbf7ef'], size: [0.16, 0.24], day: 1, night: 0.3 });
 } else if (mood === 'warm') {
@@ -406,6 +475,7 @@ tab.addEventListener('pointermove', (e) => { if (tabDrag) setEve(tabDrag.v + (e.
 tab.addEventListener('pointerup', () => { if (tabDrag) H.recordFlap?.({ size: 0.3, up: false }); tabDrag = null; });
 tab.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setEve(eve + (e.key === 'ArrowDown' ? 0.1 : -0.1)); } });
 
+if (CITY) setEve(0.72);   // a city at night: evening light from the start, windows lit
 const turn = el('span', { class: 'scene-turn' }, 'Turn your phone sideways for the full scene');
 if (!SNAP) {
   document.body.append(el('main', { class: 'scene-ui', 'aria-label': `${no}, ${place}` }, el('h1', { class: 'visually-hidden' }, `${no}, ${place}`), bar, hint, card, tab, turn));

@@ -23,3 +23,6 @@ npm-debug.log*
 
 # Duplicate of .claude/agents/
 agent-team.zip
+
+# the student's own photos for the demo trip (not committed until they decide)
+app/public/demo/

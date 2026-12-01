@@ -1,15 +1,18 @@
 // What kind of land a Moment is in, so its scene and its stop on the route take that shape (not always mountains).
 // Until the AI reading names it (ticket 10: a `setting` read from photos and words), it is guessed from the place's
 // name and the Moment's words; anything unclear is rolling hills.
-export const LANDFORMS = ['mountains', 'hills', 'plain', 'plain-mountains', 'water', 'town'];
+export const LANDFORMS = ['mountains', 'hills', 'plain', 'plain-mountains', 'water', 'beach', 'town', 'city', 'indoors'];
 
 // landscape words come before building words, so "the park gate" is a park, "the river bank" is water
 const WORDS = [
-  ['water', /\b(river|riverbank|bank|lake|sea|seaside|beach|coast|shore|harbou?r|bay|pier|canal|waterfall|island|port)\b/],
+  ['beach', /\b(beach|sea|seaside|coast|shore|ocean|surf|bay|island|sand|dunes?)\b/],
+  ['water', /\b(river|riverbank|bank|lake|harbou?r|pier|canal|waterfall|port)\b/],
   ['mountains', /\b(mountains?|mount|mt|peaks?|summit|alps|ridges?|cliffs?|volcano|glaciers?|pass)\b/],
   ['plain', /\b(plain|plains|savann?ah|field|fields|meadow|prairie|steppe|desert|grassland|farm|park)\b/],
   ['hills', /\b(hill|hills|valley|forest|wood|woods|vineyard|garden)\b/],
-  ['town', /\b(station|street|market|city|town|village|hostel|hotel|caf[eé]|restaurant|bar|house|home|shop|temple|shrine|church|museum|square|studio|airport|alley)\b/],
+  ['indoors', /\b(studio|caf[eé]|restaurant|bar|home|kitchen|room|hostel|hotel|museum|gallery|library|class|classroom|workshop|pottery|inside|indoors)\b/],
+  ['city', /\b(city|downtown|skyline|skyscrapers?|neon|tower|nightlife|metropolis)\b/],
+  ['town', /\b(station|street|market|town|village|house|shop|temple|shrine|church|square|airport|alley)\b/],
 ];
 
 /** @param {{place?: {name?: string}, fragments: object[]}} moment */
