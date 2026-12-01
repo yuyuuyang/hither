@@ -395,8 +395,23 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => x.version || 1).join("")}${customPieces() ? "|custom" : ""}|${place}|v8`;   // v3: the land has a shape (landform.js)
-  setTimeout(() => H.renderer.domElement.toBlob((blob) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob }, location.origin), 'image/jpeg', 0.86), 2300);   // the pieces have risen by then
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => x.version || 1).join("")}${customPieces() ? "|custom" : ""}|${place}|v9`;   // v9: black pictures from hidden frames are remade
+  // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
+  // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
+  // keeps its drawn hills).
+  const drawn = () => {
+    const c = document.createElement('canvas'); c.width = 48; c.height = 36; const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(H.renderer.domElement, 0, 0, 48, 36);
+    const d = g.getImageData(0, 0, 48, 36).data; let light = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] + d[i + 1] + d[i + 2] > 240) light++;
+    return light > 48 * 36 * 0.3;
+  };
+  let tries = 0;
+  const take = () => {
+    if (!drawn()) { if (++tries < 12) return setTimeout(take, 700); return parent.postMessage({ hither: 'snapshot-failed', moment: M.id }, location.origin); }
+    H.renderer.domElement.toBlob((blob) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob }, location.origin), 'image/jpeg', 0.86);
+  };
+  setTimeout(take, 2300);   // the pieces have risen by then
 }
 let folding = false;
 function foldBack() {

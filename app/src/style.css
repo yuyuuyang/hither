@@ -745,7 +745,7 @@ input[type='datetime-local'].field::-webkit-calendar-picker-indicator { opacity:
 .landing-grain { z-index: 450; }
 @media (prefers-reduced-motion: reduce) { .route-bird, .route-bird path, .route-mote { animation: none; } .route-bird { display: none; } }
 /* the unseen frame that makes a Moment's picture from its 3D scene (4:3, like the postcard picture) */
-.still-maker { position: fixed; left: 0; top: 0; width: 960px; height: 720px; border: 0; opacity: 0; pointer-events: none; z-index: -1; }
+.still-maker { position: fixed; left: 0; top: 0; width: 960px; height: 720px; border: 0; opacity: .01; pointer-events: none; z-index: 1; }
 .pin .art-still { background-position: center; }
 /* a piece of the Moment's own scene as the land around its stop: a mountain range with the scene's lit edge and shadow */
 .stop-land { position: absolute; display: block; filter: drop-shadow(-1px -1.5px 0 rgb(255 250 240 / .9)) drop-shadow(4px 9px 8px rgb(58 42 31 / .25)); pointer-events: none; }
@@ -926,3 +926,9 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .start-title:has(.trip-stacks) { background: none; }
 @media (prefers-reduced-motion: reduce) { .stack-card { transition: none; } }
 .start-title { pointer-events: auto; }   /* the landing title passes taps through; on the start and trips pages its contents are used */
+
+/* wide screens: keep the trips and their buttons clear of the hills */
+.start { padding-bottom: min(34vh, 30vw); }
+.home-hills { height: min(34vh, 30vw); }
+.trip-stacks { display: flex; flex-wrap: wrap; justify-content: center; }
+.trip-stacks li { flex: 0 1 calc(50% - 9px); max-width: 240px; }
