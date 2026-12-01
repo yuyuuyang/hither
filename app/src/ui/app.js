@@ -24,6 +24,8 @@ const storageMessage = (action = 'saved') =>
   'Open the link in a normal browser window, or allow website data in your settings, then try again.';
 
 export function startApp(root) {
+  // development only: old demo copies were called "Savannah (demo)"; drop the "(demo)" (contents untouched)
+  if (import.meta.env.DEV) db.listTrips().then((ts) => Promise.all(ts.filter((t) => / \(demo\)$/.test(t.name)).map((t) => db.putTrip({ ...t, name: t.name.replace(/ \(demo\)$/, '') })))).then((r) => { if (r?.length) dispatchEvent(new HashChangeEvent('hashchange')); }).catch(() => {});
   db.onBlocked(() => renderBlocked(root));
   const render = () => route(root).catch((err) => showError(root, err));
   window.addEventListener('hashchange', render);
