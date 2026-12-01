@@ -129,7 +129,9 @@ export async function renderRoute(root, trip) {
   const month = info.length ? formatInZone(info[0].moment.start, info[0].moment.fragments[0].tzOffsetMinutes, { month: 'long' }) : '';
   const landing = kept ? null : playLanding(trip, info.map((m) => ({ art: m.art, place: m.place })), subtitle, info[0]?.mood, month);
   onLeave(() => landing?.finish());
-  const stills = makeStills(trip, info.filter((m) => !m.fresh), pins, info, lands, sheet);
+  // the stop on screen first, then outward from it
+  const here = Math.max(0, kept ? info.findIndex((m) => m.id === kept.momentId) : (renderRoute.lastAt?.[trip.id] ?? info.length - 1));
+  const stills = makeStills(trip, info.filter((m) => !m.fresh).sort((a, b) => Math.abs(a.i - here) - Math.abs(b.i - here)), pins, info, lands, sheet);
   startReading(trip, moments, kept);
   onLeave(() => stills.stop());
   record.addEventListener('click', () => (fan ? closeFan() : openFan(trip, record)));
@@ -355,7 +357,7 @@ function makeStills(trip, todo, pins, info, lands, sheet) {
   function next() {
     if (stopped || !todo.length) return;
     const m = todo.shift();
-    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
+    const idle = window.requestIdleCallback ? (fn) => window.requestIdleCallback(fn, { timeout: 600 }) : (fn) => setTimeout(fn, 200);
     timer = idle(() => {
       if (stopped) return;
       const mine = h('iframe', { class: 'still-maker', 'aria-hidden': 'true', tabindex: '-1', src: `scene.html?snapshot&trip=${encodeURIComponent(trip.id)}&moment=${encodeURIComponent(m.id)}` });
@@ -363,7 +365,7 @@ function makeStills(trip, todo, pins, info, lands, sheet) {
       setTimeout(() => { if (frame === mine && !stopped) { mine.remove(); frame = null; next(); } }, 20000);   // give up on one that never answers
     });
   }
-  if (todo.length && hasWebGL()) { addEventListener('message', onMessage); setTimeout(next, 2500); }
+  if (todo.length && hasWebGL()) { addEventListener('message', onMessage); setTimeout(next, 300); }
   return { stop() { stopped = true; frame?.remove(); (window.cancelIdleCallback || clearTimeout)(timer); removeEventListener('message', onMessage); } };
 }
 

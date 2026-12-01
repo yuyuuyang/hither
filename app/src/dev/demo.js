@@ -10,8 +10,12 @@ const at = (day, hh, mm) => `2026-11-${String(day).padStart(2, '0')}T${String(hh
 
 export async function addDemoTrip() {
   // earlier copies were called "Savannah (demo)": give them the plain name too
-  for (const t of await db.listTrips()) if (t.name === 'Savannah (demo)') await db.putTrip({ ...t, name: 'Savannah' });
-  const trip = makeTrip({ name: 'Savannah' });
+  const trips = await db.listTrips();
+  for (const t of trips) if (t.name === 'Savannah (demo)') await db.putTrip({ ...t, name: 'Savannah', demo: true });
+  // ?demo opens the demo trip already on this phone (its pictures are kept); ?demo=new makes a fresh copy
+  const existing = trips.find((t) => t.demo || t.name === 'Savannah (demo)');
+  if (existing && new URLSearchParams(location.search).get('demo') !== 'new') return existing;
+  const trip = { ...makeTrip({ name: 'Savannah' }), demo: true };
   await db.putTrip(trip);
   const gate = { lat: -25.0412, lng: 31.4823, name: 'The park gate' };
   const river = { lat: -24.9874, lng: 31.6018, name: 'The river bank' };

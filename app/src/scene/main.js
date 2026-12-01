@@ -300,7 +300,7 @@ addEventListener('keydown', (e) => {
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
   const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).length}|v7`;   // v3: the land has a shape (landform.js)
-  setTimeout(() => H.renderer.domElement.toBlob((blob) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob }, location.origin), 'image/jpeg', 0.86), 3600);
+  setTimeout(() => H.renderer.domElement.toBlob((blob) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob }, location.origin), 'image/jpeg', 0.86), 2300);   // the pieces have risen by then
 }
 let folding = false;
 function foldBack() {
