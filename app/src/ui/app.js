@@ -101,30 +101,23 @@ async function renderHome(root) {
     ), 'Hither');
     return;
   }
-  setScreen(root, h('main', { class: 'start' },
+  const sorted = [...trips].sort((x, y) => (about.get(y.id).first ?? Infinity) - (about.get(x.id).first ?? Infinity));
+  setScreen(root, h('main', { class: 'start start-rack' },
     hills,
     h('div', { class: 'landing-title start-title' },
-      h('span', { class: 'landing-label' }, 'Hither · your trips'),
-      // each trip as a small fanned stack of its own postcards; newest first. Edit shows Remove under each.
-      h('ul', { class: 'trip-stacks' }, [...trips].sort((x, y) => (about.get(y.id).first ?? Infinity) - (about.get(x.id).first ?? Infinity)).map((t) => {
-        const a = about.get(t.id);
-        const month = a.first ? new Date(a.first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'not started yet';
-        const cards = a.pictures.length ? a.pictures : [null];
-        const stack = h('span', { class: 'stack', 'aria-hidden': 'true' }, cards.map((pic, k) =>
-          h('span', { class: 'stack-card', style: `--k:${k};--n:${cards.length};${pic ? `background-image:url('${blobUrl(pic)}')` : `background-image:${svgUrl(landscapeSVG(seedOf(t.id) + k, ['fresh', 'calm', 'warm'][k % 3]))}`}` })));
-        return h('li', {},
-          h('a', { class: 'trip-open', href: `#/trip/${encodeURIComponent(t.id)}`, onclick: () => { rememberTrip(t.id); replayLanding(t.id); },
-            'aria-label': `${t.name}, ${month}. ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}` },
-            stack, h('span', { class: 'trip-name' }, t.name, h('em', {}, month))),
-          h('button', { type: 'button', class: 'link trip-remove', hidden: true, onclick: () => confirmRemove(root, t, a) }, `Remove ${t.name}`));
-      })),
-      h('div', { class: 'start-actions' },
+      h('span', { class: 'landing-label' }, 'Hither'),
+      h('h1', { class: 'rack-title' }, 'Your trips'),
+      // mail arriving home: each trip an opened envelope in a letter rack, its own postcards peeking out, stamped
+      // with its newest picture and postmarked with its month, addressed "To: me, now". "Turn over" shows their
+      // backs, where a trip is renamed or removed from this phone.
+      h('p', { class: 'rack-note' }, 'kept on this phone only'),
+      h('div', { class: 'rack-box' },
+        h('ul', { class: 'rack' }, sorted.map((t, i) => envelope(t, about.get(t.id), i))),
+        h('div', { class: 'rack-front', 'aria-hidden': 'true' })),
+      h('div', { class: 'start-actions rack-actions' },
         h('button', { type: 'button', class: 'landing-enter', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
-        h('button', { type: 'button', class: 'link trips-edit', 'aria-pressed': 'false', onclick: (e) => {
-          const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
-          e.currentTarget.setAttribute('aria-pressed', String(on)); e.currentTarget.textContent = on ? 'Done' : 'Edit';
-          root.querySelectorAll('.trip-remove').forEach((b) => { b.hidden = !on; });
-        } }, 'Edit')),
+        h('button', { type: 'button', class: 'link trips-turn', 'aria-pressed': 'false', onclick: (e) => turnOver(root, e.currentTarget) }, 'Turn over to rename or remove')),
+      h('p', { class: 'visually-hidden', role: 'status', id: 'rack-status' }),
     ),
   ), 'Your trips');
 }
@@ -247,7 +240,7 @@ function formatDate(iso) {
 function replayLanding(tripId) { try { sessionStorage.removeItem(`hither-landed-${tripId}`); } catch { /* private mode */ } }
 
 /** Removing a trip: everything is only on this phone, so it is said plainly and asked once. */
-function confirmRemove(root, trip, a) {
+function confirmRemove(root, trip, a, env = null) {
   const veil = h('div', { class: 'capture-veil on' });
   const close = () => { veil.remove(); layer.remove(); removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -256,21 +249,103 @@ function confirmRemove(root, trip, a) {
     try {
       await db.deleteTripAndContents(trip.id);
       try { if (localStorage.getItem(LAST) === trip.id) localStorage.removeItem(LAST); } catch { /* private mode */ }
-      close(); renderHome(root);
+      close();
+      const done = () => { const status = document.getElementById('rack-status'); renderHome(root).then(() => { const st = document.getElementById('rack-status'); if (st) st.textContent = `${trip.name} was removed from this phone.`; }); void status; };
+      if (env && !matchMedia('(prefers-reduced-motion: reduce)').matches) env.animate([{ translate: '0 0', opacity: 1 }, { translate: '0 -30px', opacity: 0 }], { duration: 400, easing: 'ease-in', fill: 'forwards' }).onfinish = done;
+      else done();
     } catch (err) { console.error(err); e.currentTarget.disabled = false; layer.querySelector('.form-error').textContent = messageFor(err, 'removed'); }
   };
   const what = [a.moments && `its ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}`, a.fragments && `${a.fragments} ${a.fragments === 1 ? 'fragment' : 'fragments'}`].filter(Boolean).join(' and ');
   const layer = h('div', { class: 'capture-layer', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'remove-ask', 'aria-describedby': 'remove-what' },
     h('div', { class: 'sheet writing capture-sheet' },
-      h('h1', { class: 'capture-ask', id: 'remove-ask' }, `Remove ${trip.name}?`),
-      h('p', { class: 'remove-what', id: 'remove-what' }, `${what ? `${what[0].toUpperCase()}${what.slice(1)} will be gone from this phone.` : 'It will be gone from this phone.'} This cannot be undone.`),
+      h('h1', { class: 'capture-ask', id: 'remove-ask' }, `Remove ${trip.name} from this phone?`),
+      h('p', { class: 'remove-what', id: 'remove-what' }, `${what ? `${what[0].toUpperCase()}${what.slice(1)} will be deleted.` : 'It will be deleted.'} They are kept only on this phone, so this cannot be undone.`),
       h('p', { class: 'form-error', role: 'alert' }),
       h('div', { class: 'capture-actions' },
-        h('button', { type: 'button', class: 'link', onclick: close }, 'Keep it'),
+        h('button', { type: 'button', class: 'link', onclick: close }, 'Keep the trip'),
         h('button', { type: 'button', class: 'pop pop-dark remove-confirm', 'data-shape': 'dogear', onclick: remove }, 'Remove')),
     ));
   layer.addEventListener('click', (e) => { if (e.target === layer) close(); });
   addEventListener('keydown', onKey);
   document.body.append(veil, layer);
   layer.querySelector('.link').focus();
+}
+
+// ---- an envelope in the rack: its front (a link into the trip) and its back (rename, remove) ----
+const shortMonth = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short' }).toUpperCase();
+function envelope(t, a, i) {
+  const month = a.first ? new Date(a.first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'not started yet';
+  const pics = a.pictures.slice(-3);
+  const art = (pic, k) => pic ? `background-image:url('${blobUrl(pic)}')` : `background-image:${svgUrl(landscapeSVG(seedOf(t.id) + k, ['fresh', 'calm', 'warm'][k % 3]))}`;
+  const tilt = [0.5, -0.4, 0.3, -0.6, 0.2][i % 5], shift = [2, -3, 3, -2, 1][i % 5];
+  const front = h('a', { class: 'env-front', href: `#/trip/${encodeURIComponent(t.id)}`,
+    'aria-label': `${t.name}, ${month}. ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}`,
+    onclick: (e) => { e.preventDefault(); openEnvelope(t, e.currentTarget.closest('.env')); } },
+    h('span', { class: 'env-peek', 'aria-hidden': 'true' }, pics.map((pic, k) => h('span', { class: 'env-card', style: `${art(pic, k)};--k:${k}` }))),
+    h('span', { class: 'env-to' }, h('span', { class: 'env-name' }, t.name), h('span', { class: 'env-line' }, 'To: me, now')),
+    h('span', { class: `env-pm${a.first ? '' : ' blank'}`, 'aria-hidden': 'true' }, a.first ? shortMonth(a.first) : ''),
+    h('span', { class: `env-stamp${pics.length ? '' : ' blank'}`, 'aria-hidden': 'true', style: pics.length ? art(pics[pics.length - 1], 0) : '' }));
+  const back = h('div', { class: 'env-back', hidden: true },
+    h('span', { class: 'env-from' }, 'From: ', h('span', { class: 'env-name' }, t.name)),
+    h('span', { class: 'env-month' }, month),
+    h('span', { class: 'env-acts' },
+      h('button', { type: 'button', class: 'link', 'aria-label': `Rename ${t.name}`, onclick: (e) => renameInPlace(t, e.currentTarget.closest('.env')) }, 'Rename'),
+      h('button', { type: 'button', class: 'link env-remove', 'aria-label': `Remove ${t.name} from this phone`, onclick: (e) => confirmRemove(document.getElementById('app'), t, a, e.currentTarget.closest('.env')) }, 'Remove from this phone')));
+  return h('li', { class: `env${pics.length ? ' has-pics' : ''}`, style: `--r:${tilt}deg;--x:${shift}px;--i:${i}` }, front, back);
+}
+
+/** Opening: the envelope rises from the rack and its postcards slide out, then the trip's landing plays. */
+function openEnvelope(t, env) {
+  rememberTrip(t.id); replayLanding(t.id);
+  const go2 = () => go(`/trip/${encodeURIComponent(t.id)}`);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !env) return go2();
+  env.animate([{ translate: '0 0' }, { translate: '0 -36px' }], { duration: 380, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' });
+  env.querySelectorAll('.env-card').forEach((c, k) => c.animate([{ translate: '0 0' }, { translate: `${(k - 1) * 14}px -46px` }], { duration: 420, delay: 60 + k * 50, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' }));
+  setTimeout(go2, 460);
+}
+
+/** "Turn over": every envelope shows its back (rename, remove); "Turn back" shows the fronts again. */
+function turnOver(root, btn) {
+  const on = btn.getAttribute('aria-pressed') !== 'true';
+  btn.setAttribute('aria-pressed', String(on));
+  btn.textContent = on ? 'Turn back' : 'Turn over to rename or remove';
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  root.querySelector('.rack')?.classList.toggle('spread', on);   // turned over, the envelopes are spread out so every back can be read
+  root.querySelectorAll('.env').forEach((env, k) => {
+    const swap = () => { env.querySelector('.env-front').hidden = on; env.querySelector('.env-back').hidden = !on; env.classList.toggle('turned', on); };
+    if (reduce) return swap();
+    // a 2D turn: squash to its edge, swap faces, open again; one after another
+    env.animate([{ scale: '1 1' }, { scale: '0.02 1' }], { duration: 170, delay: k * 50, easing: 'ease-in', fill: 'forwards' }).onfinish = () => {
+      swap(); env.animate([{ scale: '0.02 1' }, { scale: '1 1' }], { duration: 210, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' });
+    };
+  });
+  const status = root.querySelector('#rack-status'); if (status) status.textContent = on ? 'Turned over. Each trip can be renamed or removed.' : 'Turned back.';
+}
+
+/** Rename: the return address becomes a line to write on. */
+function renameInPlace(t, env) {
+  const from = env.querySelector('.env-from');
+  if (env.querySelector('.env-rename')) return env.querySelector('.env-rename input').focus();
+  const input = h('input', { type: 'text', id: `rename-${t.id}`, maxlength: '80', autocomplete: 'off', value: t.name });
+  const error = h('span', { class: 'form-error env-error', role: 'alert' });
+  const form = h('form', { class: 'env-rename', onsubmit: async (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) { error.textContent = 'Give the trip a name first.'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+    try {
+      await db.putTrip({ ...t, name });
+      t.name = name;
+      env.querySelectorAll('.env-name').forEach((n) => { n.textContent = name; });
+      from.querySelector('.env-name').textContent = name;   // the return address was off the page while being rewritten
+      form.replaceWith(from); from.hidden = false;
+      const status = document.getElementById('rack-status'); if (status) status.textContent = `Renamed to ${name}.`;
+      env.querySelector('.env-acts .link').focus();
+    } catch (err) { console.error(err); error.textContent = messageFor(err); }
+  } },
+    h('label', { for: input.id, class: 'visually-hidden' }, 'New name'), input,
+    h('button', { type: 'submit', class: 'link' }, 'Save'),
+    h('button', { type: 'button', class: 'link', onclick: () => { form.replaceWith(from); from.hidden = false; env.querySelector('.env-acts .link').focus(); } }, 'Cancel'),
+    error);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); form.replaceWith(from); from.hidden = false; env.querySelector('.env-acts .link').focus(); } });
+  from.replaceWith(form); input.focus(); input.select();
 }
