@@ -12,7 +12,7 @@ import { customPieces } from '../ai/switches.js';
 import { sealDue, sealNow, markRevealed } from '../store/seal.js';
 import * as db from '../store/db.js';
 import { assignMissingMoments } from '../store/save.js';
-import { h, setScreen, go, blobUrl, onLeave, announceLater } from './dom.js';
+import { h, setScreen, go, blobUrl, onLeave, onLeaveShown, announceLater } from './dom.js';
 import { takeFlash, takeKept, rememberReturn, openCaptureSheet } from './capture.js';
 import { typeIcon } from './icons.js';
 import { playLanding } from './landing.js';
@@ -144,16 +144,16 @@ export async function renderRoute(root, trip) {
   announceLater(flash, takeFlash());
   const month = info.length ? formatInZone(info[0].moment.start, info[0].moment.fragments[0].tzOffsetMinutes, { month: 'long' }) : '';
   const landing = kept ? null : playLanding(trip, info.map((m) => ({ art: m.art, place: m.place })), subtitle, info[0]?.mood, month);
-  onLeave(() => landing?.finish());
+  onLeaveShown(() => landing?.finish());
   // the stop on screen first, then outward from it
   const here = Math.max(0, kept ? info.findIndex((m) => m.id === kept.momentId) : (renderRoute.lastAt?.[trip.id] ?? info.length - 1));
   const reveals = makeReveals(info, pins, lands, sheet, travelTo, flash, kept);
   const stills = makeStills(trip, info.filter((m) => m.sealed && !m.fresh).sort((a, b) => (b.reveal - a.reveal) || Math.abs(a.i - here) - Math.abs(b.i - here)), pins, info, lands, sheet, reveals);
   info.filter((m) => m.reveal && m.fresh).forEach((m) => reveals.ready(m.id, null));
   startReading(trip, moments, kept);
-  onLeave(() => stills.stop());
+  onLeaveShown(() => stills.stop());
   record.addEventListener('click', () => (fan ? closeFan() : openFan(trip, record)));
-  onLeave(() => { closeFan(); dropLift(); closeScene(); });
+  onLeaveShown(() => { closeFan(); dropLift(); closeScene(); });
 
   // ---- travelling: scroll moves the view along the route, easing between stops ----
   const all = lines.querySelector('.rt-all'), done = lines.querySelector('.rt-done'), walker = lines.querySelector('.rt-walker');
@@ -186,7 +186,7 @@ export async function renderRoute(root, trip) {
     }
   }
   const tick = () => { if (!alive) return; frame(); loop = requestAnimationFrame(tick); };
-  onLeave(() => { alive = false; cancelAnimationFrame(loop); });
+  onLeaveShown(() => { alive = false; cancelAnimationFrame(loop); });
 
   // open at the kept fragment's moment, else where the person was, else the latest moment
   const target = kept ? info.findIndex((m) => m.id === kept.momentId) : -1;
@@ -198,7 +198,7 @@ export async function renderRoute(root, trip) {
   });
   const remember = () => { (renderRoute.lastAt ||= {})[trip.id] = Math.round(Math.min(1, scrollY / maxScroll()) * (n - 1)); };
   addEventListener('scroll', remember, { passive: true });
-  onLeave(() => removeEventListener('scroll', remember));
+  onLeaveShown(() => removeEventListener('scroll', remember));
 
   // ---- a kept fragment lands on its postcard (ticket 15) ----
   function landKept(k, m, pin) {
@@ -410,13 +410,13 @@ function startReading(trip, moments, kept) {
   readWaiting(trip.id).then((n) => {
     // new readings change the colours and the land: draw the route again once nothing is open on top of it
     if (!n) return;
-    const redraw = () => { if (document.querySelector('.fan-card, .route-lift, .scene-frame, .landing, .reading-note')) return setTimeout(redraw, 1500); dispatchEvent(new HashChangeEvent('hashchange')); };
+    const redraw = () => { if (!document.querySelector('main.route')) return; if (document.querySelector('.fan-card, .route-lift, .scene-frame, .landing, .reading-note, .capture-layer')) return setTimeout(redraw, 1500); dispatchEvent(new HashChangeEvent('hashchange')); };
     redraw();
   }).catch((err) => console.error(err));
 }
 /** R21: before the first send, say in plain words what is sent and what is not. */
 function askToRead(trip) {
-  if (consent() !== null || document.querySelector('.reading-note')) return;
+  if (consent() !== null || document.querySelector('.reading-note') || !document.querySelector('main.route')) return;   // only over the route
   const close = (v) => {
     setConsent(v); veil.remove(); note.remove();
     if (v === 'yes') readWaiting(trip.id).then((n) => { if (n) dispatchEvent(new HashChangeEvent('hashchange')); }).catch((err) => console.error(err));
