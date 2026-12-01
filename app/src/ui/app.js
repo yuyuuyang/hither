@@ -74,6 +74,10 @@ async function renderHome(root) {
     const last = trips.find((t) => t.id === lastTrip()) || trips[0];
     if (last) return replaceWith(`/trip/${encodeURIComponent(last.id)}`);
   }
+  const when = new Map(await Promise.all(trips.map(async (t) => {
+    const times = (await db.listFragments(t.id)).map((f) => Date.parse(f.time)).filter(Number.isFinite);
+    return [t.id, times.length ? Math.min(...times) : null];
+  })));
   const hills = h('div', { class: 'home-hills', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG('fresh'))}` });
   if (!trips.length) {
     setScreen(root, h('main', { class: 'start' },
@@ -92,7 +96,9 @@ async function renderHome(root) {
     h('div', { class: 'landing-title start-title' },
       h('span', { class: 'landing-label' }, 'Hither · your trips'),
       h('ul', { class: 'trip-list' }, trips.map((t) => {
-        const [name, month] = [t.name, new Date(t.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })];
+        // when the trip happened (its first fragment), not when its record was made; "not started yet" if empty
+        const first = when.get(t.id);
+        const [name, month] = [t.name, first ? new Date(first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'not started yet'];
         return h('li', {}, h('a', { href: `#/trip/${encodeURIComponent(t.id)}`, onclick: () => rememberTrip(t.id) }, name, h('em', {}, `, ${month}`)));
       })),
       h('button', { type: 'button', class: 'landing-enter', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
