@@ -13,7 +13,9 @@ export function consent() { try { return localStorage.getItem(KEY); } catch { re
 export function setConsent(v) { try { localStorage.setItem(KEY, v); } catch { /* private mode: asked again next time */ } }
 
 /** Fragments that could be read and have not been. */
-export const waiting = (fragments) => fragments.filter((f) => READ_TYPES.includes(f.type) && !f.aiResult && !f.private && !f.hidden
+/** Readings older than this (before the AI named things for the scene) are asked for once more. */
+export const READING_VERSION = 2;
+export const waiting = (fragments) => fragments.filter((f) => READ_TYPES.includes(f.type) && (!f.aiResult || (f.aiResult.version || 1) < READING_VERSION) && !f.private && !f.hidden
   && (f.type !== 'image' || f.file) && (f.type === 'image' || (f.text || '').trim()) && (f.aiTries || 0) < MAX_TRIES);
 
 const toBase64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });

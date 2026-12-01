@@ -181,7 +181,7 @@ test('a good text answer is returned cleaned: hex lowercased and expanded, no de
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, {
     mood: 'quiet joy', warmth: 0.7, energy: 0.3, conditions: ['calm'],
-    palette: ['#c8a27a', '#334455', '#aabbcc'], description: null, setting: null, objectText: null,
+    palette: ['#c8a27a', '#334455', '#aabbcc'], description: null, elements: [], setting: null, objectText: null, version: 2,
   });
 });
 
@@ -350,4 +350,11 @@ test('place: an out-of-range answer from the AI is a 502, and a refusal a 422', 
   const refused = await call(createHandler({ makeClient: () => fakeClient(goodPlace, { stop_reason: 'refusal', content: [] }) }), { body: { type: 'place', name: 'Gion' } });
   assert.equal(refused.statusCode, 422);
   assert.match(refused.body.error, /place/);
+});
+
+test('elements are kept from the fixed list, at most 3, unknown ones dropped', () => {
+  const t = { type: 'reflection' };
+  assert.deepEqual(validateOutput({ ...goodAnswer, elements: ['sun', 'dragon', 'sun', 'birds', 'rain', 'boat'] }, t).elements, ['sun', 'birds', 'rain']);
+  const { elements, ...none } = { ...goodAnswer, elements: [] };
+  assert.deepEqual(validateOutput(none, t).elements, []);
 });

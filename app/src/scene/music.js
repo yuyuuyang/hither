@@ -10,15 +10,26 @@ const KEYS = {
   blue: { root: 57, bpm: 58, prog: [[0, 3, 7, 10], [8, 12, 15, 19], [3, 7, 10, 14], [10, 14, 17, 21]], scale: [0, 3, 5, 7, 10] },
 };
 
-export function scoreFor(mood, seed = 1) {
-  const K = KEYS[mood] || KEYS.calm, r = rng(seed);
+/**
+ * @param {string} mood the palette mood (calm, fresh, warm, blue)
+ * @param {number} seed
+ * @param {{warmth?: number, energy?: number} | null} feel the AI reading, averaged over the Moment: warmth picks a major
+ *   or minor key and how low it sits, energy the tempo and how many notes there are (a still moment is sparse).
+ */
+export function scoreFor(mood, seed = 1, feel = null) {
+  let K = KEYS[mood] || KEYS.calm;
+  if (feel && Number.isFinite(feel.warmth)) K = feel.warmth >= 0.62 ? KEYS.warm : feel.warmth <= 0.35 ? KEYS.blue : feel.energy >= 0.6 ? KEYS.fresh : KEYS.calm;
+  const energy = feel && Number.isFinite(feel.energy) ? feel.energy : 0.45;
+  K = { ...K, bpm: Math.round(50 + energy * 36) };                  // 50 (still) to 86 (lively)
+  const rest = 0.45 - energy * 0.35;                                 // a still moment leaves more silence
+  const r = rng(seed);
   const bars = [];
   for (let rep = 0; rep < 2; rep++) {
     K.prog.forEach((c, i) => {
       const chord = c.map((n) => K.root - 12 + n);
       const melody = [];
       for (let b = 0; b < 4; b += r() < 0.5 ? 1 : 2) {
-        if (r() < 0.25) continue;
+        if (r() < rest) continue;
         const deg = K.scale[Math.floor(r() * K.scale.length)];
         melody.push([b + (r() < 0.2 ? 0.5 : 0), K.root + 12 + deg - (deg > 7 && r() < 0.5 ? 12 : 0), 0.18 + r() * 0.1]);
       }

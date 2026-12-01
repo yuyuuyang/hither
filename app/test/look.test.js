@@ -26,9 +26,10 @@ test('waiting: never sounds, private photos, read or empty fragments, or ones tr
     { id: 'b', type: 'sound', file: blob },
     { id: 'c', type: 'image', file: blob, private: true },
     { id: 'd', type: 'image', file: blob },
-    { id: 'e', type: 'quote', text: 'x', aiResult: {} },
+    { id: 'e', type: 'quote', text: 'x', aiResult: { version: 2 } },
+    { id: 'h', type: 'quote', text: 'old reading', aiResult: {} },   // read before elements existed: read once more
     { id: 'f', type: 'sense', text: '  ' },
     { id: 'g', type: 'quote', text: 'y', aiTries: 3 },
   ];
-  assert.deepEqual(waiting(fs).map((f) => f.id), ['a', 'd']);
+  assert.deepEqual(waiting(fs).map((f) => f.id), ['a', 'd', 'h']);
 });

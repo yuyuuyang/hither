@@ -22,6 +22,7 @@ import { moodOfMoment, photoDescriptions, readOf } from '../model/look.js';
 import * as db from '../store/db.js';
 import { PAL, moodFor, seedOf, rng } from '../ui/paint.js';
 import { scoreFor } from './music.js';
+import { addPieces } from './pieces.js';
 import { startAmbience } from './ambience.js';
 
 const Q = new URLSearchParams(location.search);
@@ -38,7 +39,24 @@ const index = moments.findIndex((m) => m.id === Q.get('moment'));
 if (index < 0) { close(); throw new Error('Moment not found'); }
 const M = moments[index];
 const tz = M.fragments[0].tzOffsetMinutes;
-const tod = timeOfDay(localHour(M.start, tz)), mood = moodOfMoment(M, tod), P = PAL[mood];   // from the AI reading when there is one
+const tod = timeOfDay(localHour(M.start, tz)), mood = moodOfMoment(M, tod);   // from the AI reading when there is one
+// what the AI read across the Moment: its feeling (for the music), its colours (to paint with), what it shows (pieces)
+const reads = readOf(M);
+const feel = reads.length ? { warmth: reads.reduce((s, x) => s + (x.warmth ?? 0.5), 0) / reads.length, energy: reads.reduce((s, x) => s + (x.energy ?? 0.5), 0) / reads.length } : null;
+const aiColours = reads.flatMap((x) => x.palette || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
+const ELEMENTS = [...new Set(reads.flatMap((x) => x.elements || []))].slice(0, 5);
+// the AI's colours tint the Moment's palette (blended, so the paper stays soft): sky and sun from the lightest and warmest
+const P = (() => {
+  const base = PAL[mood];
+  if (aiColours.length < 2) return base;
+  const lum = (c) => { const n = parseInt(c.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255); };
+  const byLight = [...aiColours].sort((a, b) => lum(b) - lum(a));
+  const warmest = [...aiColours].sort((a, b) => (parseInt(b.slice(1, 3), 16) - parseInt(b.slice(5, 7), 16)) - (parseInt(a.slice(1, 3), 16) - parseInt(a.slice(5, 7), 16)))[0];
+  return { ...base,
+    sky: [P2.mix(base.sky[0], byLight[0], 0.35), P2.mix(base.sky[1], byLight[0], 0.3)],
+    sun: P2.mix(base.sun, warmest, 0.6),
+    hills: base.hills.map((h, k) => P2.mix(h, byLight[Math.min(byLight.length - 1, 1 + k)], 0.28)) };
+})();
 const form = landformFor(M);   // the shape of the land: mountains, hills, plain, water or town
 const place = placeLabel(M.place), day = formatInZone(M.start, tz, { day: 'numeric', month: 'short' });
 const no = `No. ${String(index + 1).padStart(2, '0')}`;
@@ -220,6 +238,12 @@ for (let i = 0; i < 10; i++) {
     (Pc) => { Pc.gradient(P.hills[1], P.hills[2], 0); Pc.rim(); }, { x: -40 + i * 9 + (r() - 0.5) * 4, z: 2 + r() * 4, cross: true, sway: 0.7, scale: 0.9 + r() * 0.5 });
 }
 
+// the things the fragments show or name, as paper pieces (moving ones go to paper-life once it exists)
+const lifeQueue = [];
+const lifeLater = new Proxy({}, { get: (_, k) => (...args) => lifeQueue.push([k, args]) });
+addPieces(H, lifeLater, ELEMENTS, { P, r: rng(seedOf(M.id) + 77), ink: INK, RIVER_Z });
+document.documentElement.dataset.elements = ELEMENTS.join(' ');   // for checking which pieces a scene has
+
 H.start();
 
 // ------------------------------------------------------------------------------------------------- movement
@@ -265,6 +289,7 @@ if (mood === 'fresh') {
 } else {
   life.motes({ count: 50, colors: ['#fbf7ef', '#f3ead6'], size: [0.02, 0.035], speed: [0.1, 0.25], near: 14, day: 1, night: 0.4 });
 }
+for (const [k, args] of lifeQueue) life[k](...args);
 H.onStep((t, dt) => { life.update(dt, H.target); water.offset.x -= dt * FLOW; });
 
 // ------------------------------------------------------------------------------------------------- walking sideways
@@ -299,7 +324,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).length}|v7`;   // v3: the land has a shape (landform.js)
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => x.version || 1).join("")}|v8`;   // v3: the land has a shape (landform.js)
   setTimeout(() => H.renderer.domElement.toBlob((blob) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob }, location.origin), 'image/jpeg', 0.86), 2300);   // the pieces have risen by then
 }
 let folding = false;
@@ -310,7 +335,7 @@ function foldBack() {
 }
 
 // ------------------------------------------------------------------------------------------------- music and sound
-const music = new FeltPianoPlayer(scoreFor(mood, seedOf(M.id)));
+const music = new FeltPianoPlayer(scoreFor(mood, seedOf(M.id), feel));
 const ambience = startAmbience({ mood, sounds });
 let soundOn = true, unlocked = false;
 function unlockSound() {
