@@ -870,3 +870,23 @@ body { font-size: 18px; }
 .pin.sealed .pin-stamp { display: block; top: 9px; right: 9px; width: 22px; height: 27px; background: linear-gradient(#a9c0cc, #7f9aab); outline: 2px dotted #fbf7ef; outline-offset: -2px; box-shadow: 0 0 0 1px rgb(52 48 42 / .2); }
 .pin.sealed .pin-pm { display: block; top: 16px; right: 22px; width: 30px; height: 30px; border: 1.5px solid rgb(107 53 80 / .55); border-radius: 50%; }
 .stop-hills.sketch { opacity: .3; filter: grayscale(.7); }
+
+/* ===================================================================================================================
+   The rest of the app on the route's light paper (the start screen, the trip list, Start a new trip, the old pages):
+   the dark table is gone. */
+:root { --text: #3a2a1f; --soft: #5f5040; --link: #3a2a1f; --focus: #26406e; --muted: #6a5c4c; --error: #8a2f2a; --shade: 58 42 31; color-scheme: light; }
+html, body { background: #f6f1e4; }
+body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%, #f2ecdd 75%) fixed, #f6f1e4; color: #3a2a1f; }
+.title, .page-title, .endpaper-title { font-family: var(--display) !important; font-weight: 400 !important; color: #2b211a !important; }
+.title { font-size: clamp(56px, 16vw, 84px) !important; letter-spacing: -.01em; }
+.tagline, .page > .hint, .body, .small-print { color: #5f5040 !important; }
+.back-link, .link, .link-on-table, .label-on-table { color: #3a2a1f !important; }
+.label-on-table { letter-spacing: .18em; }
+.btn-primary { background: #3a2a1f !important; color: #f8f4ea !important;
+  box-shadow: inset 1px 1px 0 rgb(255 255 255 / .2), 0 0 0 1px rgb(52 48 42 / .3), 0 2px 2px rgb(52 48 42 / .18), 0 12px 18px -12px rgb(52 48 42 / .5) !important; }
+.btn-primary:active:not(:disabled) { box-shadow: 0 0 0 1px rgb(52 48 42 / .3), 0 1px 1px rgb(52 48 42 / .2) !important; }
+/* the start screen: the trip's paper with hills at its foot */
+.home { position: relative; min-height: 100svh; z-index: 0; }
+.home-hills { position: fixed; left: 0; right: 0; bottom: 0; height: 34vh; z-index: -1; background-size: cover; background-repeat: no-repeat; background-position: center bottom; opacity: .85; pointer-events: none; }
+.home .card { box-shadow: -1px -1px 0 rgb(255 250 240 / .9), 0 1px 1px rgb(52 48 42 / .2), 6px 18px 26px -12px rgb(52 48 42 / .45) !important; }
+.spine { box-shadow: -1px -1px 0 rgb(255 250 240 / .5), 0 1px 1px rgb(52 48 42 / .25), 4px 10px 16px -8px rgb(52 48 42 / .45) !important; }

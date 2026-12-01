@@ -16,6 +16,7 @@ import { h, setScreen, go, blobUrl, leaveScreen } from './dom.js';
 import { renderCaptureChooser, renderCapture, renderEditFragment } from './capture.js';
 import { renderEndpaper, renderPages } from './book.js';
 import { renderRoute } from './route.js';
+import { svgUrl, landingHillsSVG } from './paint.js';
 
 const storageMessage = (action = 'saved') =>
   `This browser is not letting the app use storage on this phone, so trips cannot be ${action}. ` +
@@ -95,13 +96,14 @@ async function renderHome(root) {
     : null;
 
   setScreen(root, h('main', { class: trips.length ? 'home has-trips' : 'home' },
+    h('div', { class: 'home-hills', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG('fresh'))}` }),
     blankCard(),
     h('div', { class: 'home-words' },
       h('h1', { class: 'title' }, 'Hither'),
       h('p', { class: 'tagline' }, 'Keep the moments of a trip as postcards.'),
     ),
     list,
-    h('button', { class: 'btn btn-primary', type: 'button', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
+    h('button', { class: 'pop pop-dark', 'data-shape': 'stamp', type: 'button', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
   ));
 }
 
