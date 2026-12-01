@@ -9,7 +9,7 @@ const D = P2.draw2;
  * @param {object} H the harness; @param {object} life paper-life; @param {string[]} elements
  * @param {{P: object, r: () => number, ink: string, RIVER_Z: (x: number) => number}} ctx
  */
-export function addPieces(H, life, elements, { P, r, ink, RIVER_Z }) {
+export function addPieces(H, life, elements, { P, r, ink, RIVER_Z, customs = [], indoor = false }) {
   const has = (e) => elements.includes(e);
   const at = (x0, x1) => x0 + r() * (x1 - x0);
   const card = (pts, paint, opts) => H.popup(pts, (Pc) => { paint(Pc); Pc.rim(); }, opts);
@@ -55,7 +55,7 @@ export function addPieces(H, life, elements, { P, r, ink, RIVER_Z }) {
       D.ell(g, 1.72 * s, 1.9 * s, 0.32 * s, 0.2 * s);                             // head
       for (const lx of [-0.75, -0.45, 0.45, 0.75]) D.rect(g, lx * s - 0.07 * s, 0, 0.14 * s, 1.0 * s);    // legs
     }, { w: 4 * s, h: 2.4 * s, name: 'animal' });
-    for (let i = 0; i < 3; i++) card(animal(at(0.9, 1.2)), flat('#4a3a2c'), { x: at(-26, 26), z: RIVER_Z(0) - 4 - r() * 3, yaw: (r() - 0.5) * 0.4 });
+    for (let i = 0; i < 3; i++) card(animal(at(1.7, 2.2)), flat('#4a3a2c'), { x: at(-26, 26), z: RIVER_Z(0) - 3 - r() * 2, yaw: (r() - 0.5) * 0.3 });
   }
   if (has('boat')) {
     card(P2.fromDrawing((g) => { D.poly(g, [[-2.2, 0.4], [2.2, 0.4], [1.6, 0], [-1.6, 0]]); D.rect(g, -0.06, 0.4, 0.12, 2.6); D.poly(g, [[0.1, 0.9], [1.5, 0.9], [0.1, 2.8]]); }, { w: 4.6, h: 3.2, name: 'boat' }),
@@ -116,6 +116,24 @@ export function addPieces(H, life, elements, { P, r, ink, RIVER_Z }) {
     card(P2.fromDrawing((g) => { D.poly(g, [[-0.5, 0], [0.5, 0], [0.62, 0.8], [-0.62, 0.8]]); D.rect(g, -0.08, 0.6, 0.16, 0.8); for (let i = 0; i < 7; i++) { const a = -1.15 + i * 0.383; D.ell(g, Math.sin(a) * 0.62, 1.3 + Math.cos(a) * 0.62, 0.2, 0.7); } }, { w: 3, h: 2.9, name: 'plant' }),
       (Pc) => { const { box } = Pc; Pc.gradient('#6f7d52', '#56653f', 0); Pc.layer((g) => { g.fillRect(box.x0 - 1, box.y0 - 1, box.w + 2, 1.8); }, '#b07f5c', { depth: 0.7 }); },
       { x: at(-30, 30), z: at(-3, 2), cross: true, sway: 0.3, scale: 1.6 });
+  }
+  // on-the-fly pieces (behind the switch): the AI's own silhouette, cut, coloured and lit like the rest. A shape that
+  // does not trace into one usable cut is left out.
+  const HEIGHTS = { small: 2, medium: 3.4, large: 6 };
+  for (const c of customs.slice(0, 3)) {
+    try {
+      const h = HEIGHTS[c.size] || 3, k = h / 10;
+      const pts = P2.fromDrawing((g) => { D.poly(g, c.points.map(([x, y]) => [(x - 5) * k, y * k])); }, { w: 10 * k + 0.4, h: 10 * k + 0.3, res: Math.max(12, 60 / k), name: `custom ${c.name}` });
+      if (!pts || pts.length < 4) continue;
+      const [a, b] = [c.colors[0], c.colors[1] || P2.shade(c.colors[0], -0.25)];
+      const paint = (Pc) => { Pc.gradient(P2.shade(a, 0.1), b, 0.25); Pc.marks('dot', { color: P2.shade(a, -0.3), alpha: 0.2, size: 0.02, density: 0.3 }); Pc.rim(); };
+      const where = c.place === 'sky'
+        ? { x: at(-20, -8), z: -12.6 }                                       // on a stem would need a stem: stand it on the far bank, like the sun
+        : c.place === 'water' && !indoor ? { x: at(-14, 14), z: RIVER_Z(0) }
+        : c.place === 'table' && indoor ? { x: at(14, 22), z: -8.6, base: 3.5 }
+        : { x: at(-24, 24), z: at(-5, 1) };
+      H.popup(pts, paint, { ...where, yaw: (r() - 0.5) * 0.4 });
+    } catch (err) { console.warn('[pieces] skipped a custom piece', err); }
   }
   // things that move
   if (has('rain')) life.fallers({ count: 140, cut: 'streak', streak: true, colors: ['#c9d6e0', '#e3ebf0'], size: [0.08, 0.12], fall: [6, 8], sway: 0.05, tumble: 0, land: 0.4, day: 1, night: 1 });

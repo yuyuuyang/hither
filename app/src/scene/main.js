@@ -23,6 +23,7 @@ import * as db from '../store/db.js';
 import { PAL, moodFor, seedOf, rng } from '../ui/paint.js';
 import { scoreFor } from './music.js';
 import { addPieces } from './pieces.js';
+import { customPieces } from '../ai/switches.js';
 import { startAmbience } from './ambience.js';
 
 const Q = new URLSearchParams(location.search);
@@ -301,8 +302,9 @@ for (let i = 0; i < (INDOOR || CITY ? 0 : BEACH ? 5 : 10); i++) {
 // the things the fragments show or name, as paper pieces (moving ones go to paper-life once it exists)
 const lifeQueue = [];
 const lifeLater = new Proxy({}, { get: (_, k) => (...args) => lifeQueue.push([k, args]) });
-addPieces(H, lifeLater, ELEMENTS, { P, r: rng(seedOf(M.id) + 77), ink: INK, RIVER_Z });
-document.documentElement.dataset.elements = ELEMENTS.join(' ');   // for checking which pieces a scene has
+const CUSTOMS = customPieces() ? reads.map((x) => x.custom).filter(Boolean) : [];
+addPieces(H, lifeLater, ELEMENTS, { P, r: rng(seedOf(M.id) + 77), ink: INK, RIVER_Z, customs: CUSTOMS, indoor: INDOOR });
+document.documentElement.dataset.elements = [...ELEMENTS, ...CUSTOMS.map((c) => `custom:${c.name}`)].join(' ');   // for checking which pieces a scene has
 
 H.start();
 
@@ -393,7 +395,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => x.version || 1).join("")}|v8`;   // v3: the land has a shape (landform.js)
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => x.version || 1).join("")}${customPieces() ? "|custom" : ""}|v8`;   // v3: the land has a shape (landform.js)
   setTimeout(() => H.renderer.domElement.toBlob((blob) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob }, location.origin), 'image/jpeg', 0.86), 2300);   // the pieces have risen by then
 }
 let folding = false;

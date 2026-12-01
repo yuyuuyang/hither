@@ -4,6 +4,7 @@
 // has read what leaves the phone and agreed (R21). Without a connection nothing is lost: fragments wait, and cards
 // use on-device settings until their reading arrives (R19).
 import * as db from '../store/db.js';
+import { customPieces } from './switches.js';
 
 export const READ_TYPES = ['reflection', 'quote', 'sense', 'image'];
 const KEY = 'hither-ai-reading';           // 'yes' | 'no', on this phone
@@ -15,15 +16,17 @@ export function setConsent(v) { try { localStorage.setItem(KEY, v); } catch { /*
 /** Fragments that could be read and have not been. */
 /** Readings older than this (before the AI named things for the scene) are asked for once more. */
 export const READING_VERSION = 2;
-export const waiting = (fragments) => fragments.filter((f) => READ_TYPES.includes(f.type) && (!f.aiResult || (f.aiResult.version || 1) < READING_VERSION) && !f.private && !f.hidden
+// with on-the-fly pieces switched on, readings made without them are asked for once more
+export const waiting = (fragments, custom = customPieces()) => fragments.filter((f) => READ_TYPES.includes(f.type) && (!f.aiResult || (f.aiResult.version || 1) < READING_VERSION || (custom && !f.aiResult.customAsked)) && !f.private && !f.hidden
   && (f.type !== 'image' || f.file) && (f.type === 'image' || (f.text || '').trim()) && (f.aiTries || 0) < MAX_TRIES);
 
 const toBase64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
 
 /** What is sent for one fragment: only these fields, nothing else from the record (no place, time or ids). */
 async function bodyFor(f) {
-  if (f.type === 'image') return { type: 'image', imageKind: f.imageKind || 'scene', mediaType: f.file.type || 'image/jpeg', imageBase64: await toBase64(f.file) };
-  return { type: f.type, text: f.text, senseKind: f.type === 'sense' ? f.senseKind : undefined };
+  const allowCustom = customPieces() || undefined;
+  if (f.type === 'image') return { type: 'image', imageKind: f.imageKind || 'scene', mediaType: f.file.type || 'image/jpeg', imageBase64: await toBase64(f.file), allowCustom };
+  return { type: f.type, text: f.text, senseKind: f.type === 'sense' ? f.senseKind : undefined, allowCustom };
 }
 
 let running = null;

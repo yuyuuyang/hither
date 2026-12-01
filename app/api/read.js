@@ -49,6 +49,9 @@ export const CONDITIONS = ['novelty', 'autonomy', 'openness', 'slowness', 'chall
 export const SETTINGS = ['mountains', 'hills', 'plain', 'water', 'beach', 'town', 'city', 'indoors'];
 /** Paper pieces the scene can stand up for a fragment (src/scene/pieces.js draws each). */
 export const ELEMENTS = ['sun', 'moon', 'stars', 'clouds', 'rain', 'snow', 'birds', 'trees', 'flowers', 'animals', 'boat', 'house', 'lantern', 'fire', 'train', 'bridge', 'pottery', 'cup', 'books', 'plant'];
+/** On-the-fly pieces (behind the app's switch): where one may stand, and its size class. */
+export const CUSTOM_PLACES = ['ground', 'sky', 'table', 'water'];
+export const CUSTOM_SIZES = ['small', 'medium', 'large'];
 export const IMAGE_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 /** Longest text Fragment accepted, in characters. A reflection is a few paragraphs at most. */
@@ -96,6 +99,24 @@ export const OUTPUT_SCHEMA = {
       items: { type: 'string', enum: ELEMENTS },
       description: 'Up to 3 things the fragment shows or names, from the fixed list. Can be empty.',
     },
+    custom: {
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'One or two words, e.g. "potter\'s wheel".' },
+            place: { type: 'string', enum: CUSTOM_PLACES },
+            size: { type: 'string', enum: CUSTOM_SIZES },
+            colors: { type: 'array', items: { type: 'string' }, description: '1 or 2 hex colours.' },
+            points: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: '12 to 48 [x, y] points, a closed side silhouette in a 0..10 box, y up, standing on y = 0.' },
+          },
+          required: ['name', 'place', 'size', 'colors', 'points'],
+          additionalProperties: false,
+        },
+        { type: 'null' },
+      ],
+      description: 'Only when asked: one paper piece for the most telling thing not covered by elements. Null otherwise.',
+    },
     setting: {
       anyOf: [{ type: 'string', enum: SETTINGS }, { type: 'null' }],
       description: 'The kind of land the moment happened in, if the fragment shows or says it. Null if unclear.',
@@ -113,7 +134,7 @@ export const OUTPUT_SCHEMA = {
       description: 'Objects only: a place or date literally written on the object. Null otherwise.',
     },
   },
-  required: ['mood', 'warmth', 'energy', 'conditions', 'palette', 'description', 'elements', 'setting', 'objectText'],
+  required: ['mood', 'warmth', 'energy', 'conditions', 'palette', 'description', 'elements', 'custom', 'setting', 'objectText'],
   additionalProperties: false,
 };
 
@@ -129,6 +150,7 @@ Read it and return visual settings for its card:
 - palette: 2 to 4 hex colours (like #c8a27a) that suit the fragment, for the card's floor and light. For photos, take them from the photo.
 - description: for photos only, one plain sentence saying what the photo shows, written as alt text for someone who cannot see it. Do not guess who people are. For text fragments, null.
 - elements: up to 3 things the fragment clearly shows or names, from this list only: sun, moon, stars, clouds, rain, snow, birds, trees, flowers, animals, boat, house, lantern, fire, train, bridge, pottery, cup, books, plant. A red sunset is sun; zebras or a dog are animals; bowls, clay or a potter's wheel are pottery; tea or coffee is cup. An empty list is fine.
+- custom: null, unless the request asks for a custom piece (see the request).
 - setting: the kind of land the moment happened in, if the fragment clearly shows or says it: mountains, hills, plain (open flat land, fields, savannah, desert), water (a river or lake), beach (sand, the sea, a coast), town (a village or small streets, outside), city (a big city, tall buildings, streets at night) or indoors (inside a room: a studio, a café, a home, a class). Null if it is not clear.
 - objectText: for photos of objects only, the place and the date exactly as they are written on the object (for example a station name or a printed date). Use null for anything not clearly written. Do not guess from the scene. For everything else, null.
 
@@ -216,7 +238,7 @@ export function validateInput(body) {
       }
       senseKind = body.senseKind;
     }
-    return { type, text, senseKind };
+    return { type, text, senseKind, ...(body.allowCustom === true ? { allowCustom: true } : {}) };
   }
 
   // type === 'image'
@@ -240,7 +262,7 @@ export function validateInput(body) {
     const mb = (n) => (n / (1024 * 1024)).toFixed(1);
     throw new ReadError(400, `The image is too big (${mb(bytes)} MB; the limit is ${mb(MAX_IMAGE_BYTES)} MB). Shrink it before sending.`);
   }
-  return { type, imageKind, imageBase64, mediaType: body.mediaType };
+  return { type, imageKind, imageBase64, mediaType: body.mediaType, ...(body.allowCustom === true ? { allowCustom: true } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -319,7 +341,8 @@ export function validateOutput(raw, fragment) {
 
   const elements = Array.isArray(raw.elements) ? [...new Set(raw.elements.filter((e) => ELEMENTS.includes(e)))].slice(0, 3) : [];   // tolerated: it only adds pieces
   const setting = SETTINGS.includes(raw.setting) ? raw.setting : null;   // tolerated if missing or unknown: it only shapes the scene
-  return { mood, warmth: raw.warmth, energy: raw.energy, conditions, palette, description, elements, setting, objectText, version: 2 };
+  const custom = fragment.allowCustom ? cleanCustom(raw.custom) : null;
+  return { mood, warmth: raw.warmth, energy: raw.energy, conditions, palette, description, elements, setting, objectText, version: 2, ...(fragment.allowCustom ? { custom, customAsked: true } : {}) };
 }
 
 /**
@@ -378,7 +401,7 @@ export function buildUserContent(fragment) {
       : 'a photo of a scene.';
     return [
       { type: 'image', source: { type: 'base64', media_type: fragment.mediaType, data: fragment.imageBase64 } },
-      { type: 'text', text: `The fragment above is ${what} Return its visual settings.` },
+      { type: 'text', text: `The fragment above is ${what} Return its visual settings.${fragment.allowCustom ? CUSTOM_ASK : ''}` },
     ];
   }
   // senseKind is already limited to SENSE_KINDS by validateInput, but it is
@@ -388,7 +411,7 @@ export function buildUserContent(fragment) {
     : FRAGMENT_LABELS[fragment.type];
   return [{
     type: 'text',
-    text: `This fragment is ${label}. It is between the <fragment> tags below.\n\n<fragment>\n${escapeForPrompt(fragment.text)}\n</fragment>\n\nReturn its visual settings.`,
+    text: `This fragment is ${label}. It is between the <fragment> tags below.\n\n<fragment>\n${escapeForPrompt(fragment.text)}\n</fragment>\n\nReturn its visual settings.${fragment.allowCustom ? CUSTOM_ASK : ''}`,
   }];
 }
 
@@ -397,6 +420,7 @@ export function buildUserContent(fragment) {
  * the checked result plus token usage. Throws ReadError with a status the
  * handler can send.
  */
+const CUSTOM_ASK = ' Also: if the fragment names or shows one telling physical thing that is not in the elements list (for example a potter\'s wheel, a tuk-tuk, a ramen bowl), return it as custom: a simple, recognisable side silhouette drawn as ONE closed outline of 12 to 48 [x, y] points inside a 0..10 box, y up, standing on y = 0, chunky enough to cut from card (no thin lines, no holes, no text); 1 or 2 hex colours it is made of; where it stands (ground, sky, table, water) and its size (small: a cup, medium: a chair or a person, large: a car or a tree). If nothing fits, custom is null.';
 export async function readFragment(client, fragment) {
   const isPlace = fragment.type === PLACE_TYPE;
   let message;
@@ -407,7 +431,7 @@ export async function readFragment(client, fragment) {
     // gets read. If no fallback accepts, stop_reason is still "refusal".
     message = await client.beta.messages.create({
       model: MODEL,
-      max_tokens: 1024,
+      max_tokens: fragment.allowCustom ? 2048 : 1024,
       system: isPlace ? PLACE_SYSTEM_PROMPT : SYSTEM_PROMPT,
       messages: [{ role: 'user', content: buildUserContent(fragment) }],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: isPlace ? PLACE_OUTPUT_SCHEMA : OUTPUT_SCHEMA } },
@@ -557,3 +581,20 @@ export function createHandler({ makeClient = defaultClient } = {}) {
 }
 
 export default createHandler();
+
+/**
+ * Checks an on-the-fly piece. Anything wrong drops the piece (null) rather than the whole reading: the scene simply
+ * goes without it. Points are clamped to the 0..10 box, and the outline must enclose a reasonable area.
+ */
+export function cleanCustom(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  const name = typeof c.name === 'string' ? c.name.trim().slice(0, 30) : '';
+  if (!name || !CUSTOM_PLACES.includes(c.place) || !CUSTOM_SIZES.includes(c.size) || !Array.isArray(c.points)) return null;
+  const pts = c.points.filter((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)).slice(0, 64)
+    .map(([x, y]) => [Math.min(10, Math.max(0, x)), Math.min(10, Math.max(0, y))]);
+  if (pts.length < 8) return null;
+  let area = 0; for (let i = 0; i < pts.length; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length]; area += x1 * y2 - x2 * y1; }
+  if (Math.abs(area) / 2 < 4) return null;   // too thin or tiny to cut from card
+  const colors = (Array.isArray(c.colors) ? c.colors : []).map((x) => String(x).trim().toLowerCase()).filter((x) => /^#[0-9a-f]{6}$/.test(x)).slice(0, 2);
+  return { name, place: c.place, size: c.size, colors: colors.length ? colors : ['#8a6a4a'], points: pts };
+}

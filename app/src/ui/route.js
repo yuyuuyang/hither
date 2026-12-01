@@ -8,6 +8,7 @@ import { makeMoment } from '../model/records.js';
 import { landformFor } from '../model/landform.js';
 import { moodOfMoment, photoDescriptions, readOf } from '../model/look.js';
 import { readWaiting, waiting, consent, setConsent } from '../ai/reading.js';
+import { customPieces } from '../ai/switches.js';
 import { sealDue, sealNow, markRevealed } from '../store/seal.js';
 import * as db from '../store/db.js';
 import { assignMissingMoments } from '../store/save.js';
@@ -65,7 +66,7 @@ export async function renderRoute(root, trip) {
   const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
   // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
   info.forEach((m) => {
-    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => x.version || 1).join("")}|v8`;
+    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => x.version || 1).join("")}${customPieces() ? "|custom" : ""}|v8`;
     const rec = records.get(m.id);
     m.sealed = !!rec?.sealedAt;                       // open while the person is still there (ADR-0007)
     m.reveal = m.sealed && rec.revealed === false;    // sealed, not yet shown becoming its postcard

@@ -31,5 +31,6 @@ test('waiting: never sounds, private photos, read or empty fragments, or ones tr
     { id: 'f', type: 'sense', text: '  ' },
     { id: 'g', type: 'quote', text: 'y', aiTries: 3 },
   ];
-  assert.deepEqual(waiting(fs).map((f) => f.id), ['a', 'd', 'h']);
+  assert.deepEqual(waiting(fs, false).map((f) => f.id), ['a', 'd', 'h']);
+  assert.deepEqual(waiting(fs, true).map((f) => f.id), ['a', 'd', 'e', 'h']);   // switched on: asked once more for a custom piece
 });

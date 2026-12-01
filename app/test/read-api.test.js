@@ -4,6 +4,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import Anthropic from '@anthropic-ai/sdk';
 import {
+  cleanCustom,
   createHandler, validateInput, validateOutput, validatePlaceOutput, buildUserContent, escapeForPrompt, cutAtWord, ReadError,
   MAX_TEXT_CHARS, MAX_IMAGE_BYTES, MAX_PLACE_NAME_CHARS, MODEL, PLACE_OUTPUT_SCHEMA, PLACE_SYSTEM_PROMPT,
 } from '../api/read.js';
@@ -357,4 +358,17 @@ test('elements are kept from the fixed list, at most 3, unknown ones dropped', (
   assert.deepEqual(validateOutput({ ...goodAnswer, elements: ['sun', 'dragon', 'sun', 'birds', 'rain', 'boat'] }, t).elements, ['sun', 'birds', 'rain']);
   const { elements, ...none } = { ...goodAnswer, elements: [] };
   assert.deepEqual(validateOutput(none, t).elements, []);
+});
+
+test('custom pieces: only when asked; a bad outline is dropped, not the reading', () => {
+  const square = [[1, 0], [9, 0], [9, 8], [5, 10], [1, 8], [1, 4], [2, 2], [1, 1]];
+  const piece = { name: 'potter\'s wheel', place: 'ground', size: 'medium', colors: ['#8E6247', 'red'], points: square };
+  assert.equal(validateOutput({ ...goodAnswer, custom: piece }, { type: 'reflection' }).custom, undefined);
+  const r = validateOutput({ ...goodAnswer, custom: piece }, { type: 'reflection', allowCustom: true });
+  assert.deepEqual(r.custom.colors, ['#8e6247']);
+  assert.equal(r.customAsked, true);
+  assert.equal(cleanCustom({ ...piece, points: [[0, 0], [10, 0], [10, 0.1]] }), null);       // too few points
+  assert.equal(cleanCustom({ ...piece, points: square.map(([x, y]) => [x / 20, y / 20]) }), null);   // too small to cut
+  assert.equal(cleanCustom({ ...piece, place: 'moon' }), null);
+  assert.equal(cleanCustom(null), null);
 });
