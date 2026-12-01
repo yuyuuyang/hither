@@ -1,0 +1,23 @@
+# 14 Record a moment: fan and the "Joins" line
+
+Status: built, waiting for review (2026-12-01, not committed)
+Blocked by: 13
+Requirements: R1-R5; decided 2026-12-01 (joins line with Change amends R5)
+Built from: the prototype's fan (`openFan`, `choose`) and sheet
+
+## What to build
+
+- "Record a moment" on the route fans out five cut-paper cards (photo, sound, their words, a thought, a sense). Choosing one opens that type's existing capture form. Close, the veil or Escape folds the fan back.
+- Every capture form shows where the fragment will go before saving: "Joins No. 03, Fushimi Inari · Change" or "Starts No. 08, a new moment". The app's guess (same place within about an hour) is chosen; Change offers the latest moments and "Start a new moment here". The guess updates when place or time changes.
+- A fragment whose moment the person chose stays in that moment when its place or time is later edited.
+
+## Done when
+
+- [ ] The fan opens and closes from the route, with keyboard and screen reader support; capture still takes the same number of taps.
+- [ ] The joins line shows the guess; Change picks another moment or a new one, and the saved fragment lands there.
+- [ ] Unit tests cover the chosen-moment save (join chosen, start new).
+- [ ] Existing tests pass; the build passes.
+
+## Comments
+
+- 2026-12-01 (overnight build): fan in `route.js`; joins line `joinsLine()` in `capture.js`; `choice` option in `store/save.js` with 3 new tests (86 pass). Checked in the browser: guess shown ("Joins No. 01 …"), Change → "Start a new moment here" saved a new moment. The old chooser screen (`#/trip/<id>/capture`) still exists but nothing links to it.

@@ -3,7 +3,7 @@
 // Simple hash routes so reload keeps the screen:
 //   #/                            home and trip list
 //   #/new                         start a new trip
-//   #/trip/<id>                   the book's cover and the Capture button
+//   #/trip/<id>                   the trip's home route (ticket 13, route.js)
 //   #/trip/<id>/map               the map endpaper and the contents
 //   #/trip/<id>/page/<mid>        the book's pages, open at one Moment
 //   #/trip/<id>/capture           choose what to capture
@@ -14,7 +14,8 @@ import { coverColours } from '../model/book.js';
 import * as db from '../store/db.js';
 import { h, setScreen, go, blobUrl, leaveScreen } from './dom.js';
 import { renderCaptureChooser, renderCapture, renderEditFragment } from './capture.js';
-import { renderCover, renderEndpaper, renderPages } from './book.js';
+import { renderEndpaper, renderPages } from './book.js';
+import { renderRoute } from './route.js';
 
 const storageMessage = (action = 'saved') =>
   `This browser is not letting the app use storage on this phone, so trips cannot be ${action}. ` +
@@ -47,7 +48,7 @@ async function route(root) {
     if (m[2] === 'fragment' && sub) return renderEditFragment(root, trip, sub);
     if (m[2] === 'map' && !sub) return renderEndpaper(root, trip);
     if (m[2] === 'page' && sub) return renderPages(root, trip, sub);
-    return renderCover(root, trip);
+    return renderRoute(root, trip);
   }
   return renderHome(root);
 }

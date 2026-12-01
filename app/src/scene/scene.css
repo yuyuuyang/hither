@@ -1,0 +1,61 @@
+/* The 3D scene's paper on top (ticket 17), after the journal prototype's scene: the bar, the postcard, the pull tab.
+   Light paper like the home route; square corners; ink and cream. */
+html, body { height: 100%; overflow: hidden; }
+body { background: #f8f4ea; color: #3a2a1f; }
+body > canvas { position: fixed; inset: 0; width: 100% !important; height: 100% !important; touch-action: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.scene-ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+.scene-ui > * { pointer-events: auto; }
+.scene-bar { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 26px); display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); pointer-events: none; }
+.scene-bar > * { pointer-events: auto; }
+.scene-chip { background: rgb(251 247 239 / .9); padding: 5px 10px; font: italic 14px var(--serif); color: #5f5040; box-shadow: 0 6px 12px -8px rgb(52 48 42 / .5); max-width: 40vw; }
+.scene-chip b { display: block; font: 17px var(--serif); font-style: normal; color: #3a2a1f; }
+.scene-acts { display: flex; gap: 10px 8px; flex-wrap: wrap; justify-content: flex-end; }
+.scene-acts .pop { min-height: 42px; white-space: nowrap; padding: 10px 14px 9px 16px !important; font-size: 15px; }
+.scene-acts .pop::before { width: 26px; height: 26px; top: -15px; }
+.scene-hint { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); translate: -50% 0; font: italic 14px var(--serif); color: #5f5040; background: rgb(251 247 239 / .85); padding: 3px 10px; transition: opacity .6s ease; pointer-events: none; }
+.scene-hint.gone { opacity: 0; }
+.scene-turn { display: none; }
+@media (orientation: portrait) { .scene-turn { display: block; position: absolute; top: calc(env(safe-area-inset-top, 0px) + 136px); left: 50%; translate: -50% 0; font: italic 13px var(--serif); background: rgb(246 240 227 / .85); padding: 3px 10px; color: #5f5040; pointer-events: none; white-space: nowrap; } }
+
+/* the postcard lying in the scene */
+.moment-card { position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 48px); width: min(46vw, 400px); aspect-ratio: 3 / 2; padding: 14px 16px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 1px 30%; gap: 0 12px; background: #fbf7ef; color: #3a2a1f; cursor: zoom-in; transform: rotate(-2deg); transform-origin: 0 100%;
+  box-shadow: 0 1px 1px rgb(52 48 42 / .2), 0 14px 22px -12px rgb(52 48 42 / .45); transition: transform .45s cubic-bezier(.2,.7,.2,1), width .45s cubic-bezier(.2,.7,.2,1); }
+@media (orientation: portrait) { .moment-card { width: min(88vw, 400px); } }
+.moment-card.closer { transform: rotate(0deg) translateY(-8vh); width: min(92vw, 640px); cursor: zoom-out; z-index: 3; }
+.moment-card:focus-visible { outline: 2px solid #26406e; outline-offset: 3px; }
+.moment-card .msg { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow: hidden; }
+.moment-card .label { font: 9px var(--serif); letter-spacing: .14em; text-transform: uppercase; color: #5f5040; }
+.moment-card h2 { margin: 0; font: clamp(18px, 2.3vw, 26px)/1 var(--serif); color: #3a2a1f; }
+.moment-card .when { font: italic 12px var(--serif); color: #5f5040; }
+.moment-card p { margin: 4px 0 0; font: italic 13px/1.45 var(--serif); color: #3a2a1f; overflow: hidden; }
+.moment-card .feel { margin-top: auto; font: italic 11px var(--serif); color: #5f5040; }
+.moment-card.closer p { font-size: 16px; } .moment-card.closer .feel { font-size: 14px; }
+.card-replies { display: grid; gap: 4px; }
+.card-reply { margin: 0; color: #26406e !important; font-size: 13px; } .card-reply small { margin-left: 6px; font-style: normal; color: #5f5040; }
+.card-play { align-self: flex-start; font-size: 13px; min-height: 32px; color: #26406e; }
+.moment-card .rule { background: #c9bba0; }
+.moment-card .addr { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding-top: 58%; font: italic 11px var(--serif); color: #5f5040; min-width: 0; }
+.moment-card .addr i { border-bottom: 1px solid #c9bba0; padding-bottom: 2px; white-space: nowrap; overflow: hidden; }
+.card-stamp { position: absolute; right: 0; top: 0; width: 42%; aspect-ratio: 4/5; background: #8fa9b9; outline: 2px dotted #fbf7ef; outline-offset: -3px; box-shadow: 0 0 0 1px #c9bba0; }
+.card-pm { position: absolute; right: 26%; top: 18%; width: 48%; aspect-ratio: 1; border: 1.5px solid rgb(107 53 80 / .55); border-radius: 50%; }
+
+/* write back: a blank slip from today */
+.slip-new { position: fixed; z-index: 20; left: 50%; top: 50%; translate: -50% -50%; width: min(86vw, 320px); padding: 14px 16px 12px; background: #fbf7ef; color: #26406e; transform: rotate(-1.5deg);
+  box-shadow: 0 2px 2px rgb(52 48 42 / .15), 0 30px 40px -18px rgb(52 48 42 / .55); }
+.slip-new textarea { width: 100%; min-height: 110px; border: 0; resize: none; background: repeating-linear-gradient(transparent 0 23px, #d9cdb8 23px 24px); font: italic 17px/24px var(--serif); color: #26406e; outline: none; }
+.slip-new textarea:focus-visible { box-shadow: 0 2px 0 #26406e; }
+.slip-acts { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+.slip-acts .link { color: #3a2a1f; min-height: 44px; }
+
+/* pull for evening */
+.pulltab { position: absolute; right: max(14px, env(safe-area-inset-right, 0px)); top: 34%; width: 44px; height: 160px; cursor: ns-resize; touch-action: none; --k: 0; }
+.pulltab::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; border-left: 2px dashed #c49a48; opacity: .8; }
+.pulltab .grip { position: absolute; left: 6px; top: calc(var(--k) * 120px); width: 32px; height: 40px; background: #c49a48; box-shadow: 0 6px 10px -6px rgb(52 48 42 / .6); clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%); }
+.pulltab span { position: absolute; right: 100%; top: calc(var(--k) * 120px + 10px); margin-right: 6px; white-space: nowrap; font: italic 13px var(--serif); color: #fbf7ef; background: #c49a48; padding: 3px 8px; pointer-events: none; }
+.pulltab:focus-visible { outline: 2px solid #26406e; outline-offset: 2px; }
+.moment-card h2, .scene-chip b { font-family: var(--display); font-weight: 400; }
+.moment-card h2 { font-size: clamp(21px, 2.6vw, 30px); }
+.scene-chip b { font-size: 19px; }

@@ -2,7 +2,8 @@
 // it with one primary action, and go straight back to the trip page.
 // Also the "Change place or time" screen for a saved Fragment.
 import { makeFragment, SENSE_KINDS } from '../model/records.js';
-import { MOMENT_DISTANCE_METRES, distanceMetres } from '../model/moments.js';
+import { MOMENT_DISTANCE_METRES, distanceMetres, chooseMomentFor, momentsFromFragments } from '../model/moments.js';
+import { placeLabel } from '../model/book.js';
 import { phoneOffsetMinutes, toLocalInputValue, fromLocalInputValue, normaliseTime, lastKnownZone, zoneLabel, shortWhen } from '../model/time.js';
 import * as db from '../store/db.js';
 import { saveFragment } from '../store/save.js';
@@ -18,6 +19,9 @@ import { typeIcon } from './icons.js';
 // A short note shown once on the trip page after saving ("Saved").
 let flash = null;
 export function takeFlash() { const f = flash; flash = null; return f; }
+// The fragment just kept, for the route's landing animation (ticket 15): {momentId, fragmentId, isNew}.
+let kept = null;
+export function takeKept() { const k = kept; kept = null; return k; }
 
 const TYPES = [
   { type: 'image', name: 'Image', hint: 'A scene or an object' },
@@ -84,6 +88,7 @@ export async function renderCapture(root, trip, type) {
   if (!builders[type]) return replaceWith(`${tripHash(trip)}/capture`);
   const tripFragments = await db.listFragments(trip.id);
   const where = placeTimeEditor({ tripFragments, locate: true });
+  const joins = joinsLine(trip, tripFragments, where);
   const error = h('p', { class: 'form-error', role: 'alert' });
   const status = h('p', { class: 'hint', role: 'status' });
   const save = h('button', { class: 'btn btn-primary', type: 'submit' }, '');
@@ -105,9 +110,10 @@ export async function renderCapture(root, trip, type) {
       if (!fields) return;
       const pt = await where.getValue();
       const fragment = makeFragment({ tripId: trip.id, type, ...fields, ...pt });
-      await saveFragment(fragment);
-      flash = 'Saved';
-      replaceWith(backTo(trip));
+      const before = new Set(tripFragments.map((f) => f.momentId).filter(Boolean));
+      const saved = await saveFragment(fragment, { choice: joins.choice() });
+      kept = { momentId: saved.momentId, fragmentId: saved.id, isNew: !before.has(saved.momentId) };
+      replaceWith(tripHash(trip));
     } catch (err) {
       console.error(err);
       error.textContent = messageFor(err, 'saved', 'The fragment');
@@ -119,12 +125,13 @@ export async function renderCapture(root, trip, type) {
 
   const name = TYPES.find((t) => t.type === type).name;
   setScreen(root, h('main', { class: 'page' },
-    h('a', { class: 'back-link', href: `#${tripHash(trip)}/capture` }, 'Capture'),
+    h('a', { class: 'back-link', href: `#${tripHash(trip)}` }, trip.name),
     h('h1', { class: 'page-title' }, name),
     // The form is a sheet of writing paper on the table.
     h('form', { class: 'sheet writing', onsubmit, novalidate: true },
       spec.body,
       where.el,
+      joins.el,
       status,
       error,
       h('div', { class: 'form-actions' },
@@ -134,6 +141,44 @@ export async function renderCapture(root, trip, type) {
     ),
   ), name);
   if (spec.afterShow) spec.afterShow();
+}
+
+// "Joins No. 03, Fushimi Inari · Change" (ticket 14): where the fragment will go, said before saving.
+// The app's guess (same place within about an hour) is chosen; Change offers the latest moments or a new one.
+function joinsLine(trip, tripFragments, where) {
+  const moments = momentsFromFragments(tripFragments);
+  const label = (m) => `No. ${String(moments.indexOf(m) + 1).padStart(2, '0')}, ${placeLabel(m.place)}`;
+  let picked = null; // null: the app's guess
+  const text = h('span', { class: 'joins-text', 'aria-live': 'polite' });
+  const toggle = h('button', { type: 'button', class: 'link joins-change', 'aria-expanded': 'false', 'aria-controls': 'joins-pick', 'aria-label': 'Change which moment this joins' }, 'Change');
+  const pick = h('div', { class: 'joins-pick', id: 'joins-pick', role: 'group', 'aria-label': 'Where this fragment goes', hidden: true });
+  const guess = () => {
+    const pt = where.peek();
+    return chooseMomentFor({ id: '_new', ...pt }, tripFragments);
+  };
+  const target = () => picked ?? guess() ?? 'new';
+  function refresh() {
+    const t = target();
+    const m = moments.find((x) => x.id === t);
+    text.replaceChildren(...(m
+      ? ['Joins ', h('b', {}, label(m))]
+      : ['Starts ', h('b', {}, `No. ${String(moments.length + 1).padStart(2, '0')}`), ', a new moment']));
+    pick.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === t)));
+  }
+  const options = [...moments.slice(-3).reverse().map((m) => [m.id, label(m)]), ['new', 'Start a new moment here']];
+  pick.append(...options.map(([v, t]) => h('button', { type: 'button', class: 'joins-option', 'data-v': v, onclick: () => { picked = v; refresh(); } }, t)));
+  toggle.addEventListener('click', () => {
+    pick.hidden = !pick.hidden;
+    toggle.setAttribute('aria-expanded', String(!pick.hidden));
+    toggle.textContent = pick.hidden ? 'Change' : 'Done';
+  });
+  where.onChange(() => { if (picked == null) refresh(); });
+  refresh();
+  return {
+    el: moments.length ? h('div', { class: 'joins' }, h('p', { class: 'joins-line' }, text, ' · ', toggle), pick) : null,
+    /** The person's pick, or null to let the rule decide when saving. */
+    choice: () => picked,
+  };
 }
 
 function textArea(id, label, hint, opts = {}) {
@@ -446,6 +491,7 @@ const JUST_TAKEN_MS = 10 * 60 * 1000;
  * @param {object} [o.fragment] an existing Fragment to edit
  */
 function placeTimeEditor({ tripFragments, locate, fragment = null }) {
+  const changed = [];
   const tz = fragment && Number.isFinite(fragment.tzOffsetMinutes) ? fragment.tzOffsetMinutes : phoneOffsetMinutes();
   const state = {
     lat: fragment ? fragment.place.lat : null,
@@ -533,6 +579,7 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
   }
 
   function refreshSummary() {
+    for (const fn of changed) fn();
     summaryPlace.textContent = name.value.trim() || (state.pending ? 'Finding where you are' : state.lat != null ? 'Map point' : 'No place yet');
     summaryTime.textContent = shortWhen(time.value, toLocalInputValue(new Date().toISOString(), state.tz));
   }
@@ -713,6 +760,14 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
       }
       refreshFind();
       refreshSummary();
+    },
+    /** Calls fn whenever the place or time changes. */
+    onChange(fn) { changed.push(fn); },
+    /** {time, tzOffsetMinutes, place} as it stands now, without waiting for a location. */
+    peek() {
+      let iso = exact;
+      if (time.value !== toLocalInputValue(exact, state.tz)) { try { iso = fromLocalInputValue(time.value, state.tz); } catch { iso = exact; } }
+      return { time: iso, tzOffsetMinutes: state.tz, place: { lat: state.lat, lng: state.lng, name: name.value.trim() } };
     },
     /** {time, tzOffsetMinutes, place}. Waits briefly for a location still on its way. */
     async getValue() {

@@ -1,0 +1,33 @@
+# 17 A Moment's scene in 3D
+
+Status: built, waiting for review (2026-12-01, not committed)
+Blocked by: 13
+Requirements: R9, R10, R11 (in part), R27, R30; decided by the student 2026-12-01: 3D, with the journal prototype's layout and interactions and the home route's look
+Replaces: 05, 07 (and the 3D part of 08)
+Built from: `docs/develop/prototypes/journal/` (scene layout and interactions), `docs/develop/prototypes/savanna-2d-3d/` (3D from real fragments), the papercraft kit (3D only)
+
+## What to build
+
+"Open memory" opens the Moment as a 3D pop-up scene over the route (its own page, `scene.html`, in a frame, so it is fully gone when closed):
+
+- The world is the home route's paper in the Moment's palette: its sky, three torn-paper ridges, small cut trees, the dashed route printed on the ground, the first reflection printed beside it, a postmark with the place and day. Soft daylight on cream.
+- Every piece comes from a fragment: photos stand as prints, quotes as slips with initials, senses as tags, sounds as leaves whose veins follow the loudness, further reflections as ruled notes. Grass tufts sway.
+- The journal's layout on top: place chip; Write back, Sound, Fold it back; the Moment's postcard lying in the scene (words, senses, Replies, stamp, postmark, "To: me, now" with today's date and time; tap to read closer); a pull tab for evening; "scroll or swipe to walk".
+- Scroll, swipe or arrow keys walk sideways. The pieces rise on opening; Fold it back (or Escape) presses them flat, then the scene closes.
+- Write back saves a Reply on the Moment (never sent to the AI) and adds it to the postcard.
+- Music and sound: a short felt-piano piece per Moment (key and tempo from its mood, tune from its id), soft synthesised wind, evening birds as the light goes, the kit's paper sounds as pieces rise and fold. Starts on the first touch; Sound off mutes it. A recorded sound plays from "Play the sound" on the postcard.
+- No WebGL: the Moment's page opens instead.
+
+## Done when
+
+- [ ] A Moment opens as a 3D scene from its own fragments, in its own colours, and closes with Fold it back.
+- [ ] Walk sideways, pull for evening, write back (saved, shown on the card), sound on and off all work.
+- [ ] Checked on the student's phone: frame rate, readable text, sound.
+- [ ] Reduced motion: no camera glide.
+- [ ] Existing tests pass; the build passes.
+
+## Comments
+
+- 2026-12-01: built and checked in a desktop browser at 844×390 and 390×844 (demo trip, the river bank): opens, walks, evening, closes, no errors. Not yet checked: a phone, photos and sounds in the scene, the music by ear, reduced motion, many fragments in one Moment.
+- 2026-12-01 (student: "a little more movement ... more immersive", with the Fold example and the journal demo): added a flowing paper river (its speed and glints follow the mood), the kit's paper-life (birds crossing in flocks, cloud shadows, mist on the far hills, fireflies that come out with the pull tab; by mood: butterflies and petals in the morning, drifting dust in the afternoon, glowing pollen in the evening, more fireflies at night), two more far hill layers, field patches and grass marks on the ground, more trees at different depths, a higher camera that settles in as the scene opens and leans a little toward the pointer. Checked in a desktop browser, no errors; the motion and the frame rate still need the student's phone.
+- 2026-12-01: ridges follow the Moment's land (mountains peaked and taller, plain and water low, town rooftops in the nearest row).

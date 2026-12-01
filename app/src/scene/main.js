@@ -1,0 +1,387 @@
+// One Moment as a 3D pop-up scene (ticket 17). Opened by the app in a frame: scene.html?trip=<id>&moment=<id>.
+// Layout and interactions follow the journal prototype's scene (docs/develop/prototypes/journal/): the place chip and
+// Write back / Sound / Fold it back along the top, the Moment's own postcard lying in the scene, scroll or swipe to
+// walk sideways, a pull tab for evening. The world is the home route's paper: the Moment's sky, three torn-paper
+// ridges and the dashed route printed on the ground, all in the Moment's palette. Every piece comes from a fragment:
+// photos stand as prints, quotes as slips with initials, senses as tags, sounds as leaves whose veins follow the
+// recording's loudness, and the words are printed on the ground.
+// 3D with the papercraft kit (MIT, xikhar/papercraft): src/lib/papercraft/.
+import { TEXT_FONT, fontsReady } from '../fonts.js';
+import '../style.css';
+import './scene.css';
+import * as P2 from '../lib/papercraft/paperkit-2d.js';
+import { createHarness, MOODS } from '../lib/papercraft/harness.js';
+import { FeltPianoPlayer } from '../lib/papercraft/paper-music.js';
+import { createLife } from '../lib/papercraft/paper-life.js';
+import { momentsFromFragments } from '../model/moments.js';
+import { formatInZone } from '../model/time.js';
+import { timeOfDay, localHour, placeLabel } from '../model/book.js';
+import { makeReply } from '../model/records.js';
+import { landformFor } from '../model/landform.js';
+import * as db from '../store/db.js';
+import { PAL, moodFor, seedOf, rng } from '../ui/paint.js';
+import { scoreFor } from './music.js';
+import { startAmbience } from './ambience.js';
+
+const Q = new URLSearchParams(location.search);
+await fontsReady();   // words are printed into the paper, so the fonts must be there first
+// ?snapshot: build the scene unseen, let the pieces rise, save one frame as the Moment's picture for the route
+const SNAP = Q.has('snapshot');
+const reduced = SNAP || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const close = () => parent.postMessage({ hither: 'close-scene' }, location.origin);
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else e.setAttribute(k, v); } e.append(...kids.flat().filter((x) => x != null)); return e; };
+
+const fragments = (await db.listFragments(Q.get('trip'))).filter((f) => !f.hidden);
+const moments = momentsFromFragments(fragments);
+const index = moments.findIndex((m) => m.id === Q.get('moment'));
+if (index < 0) { close(); throw new Error('Moment not found'); }
+const M = moments[index];
+const tz = M.fragments[0].tzOffsetMinutes;
+const tod = timeOfDay(localHour(M.start, tz)), mood = moodFor(tod), P = PAL[mood];
+const form = landformFor(M);   // the shape of the land: mountains, hills, plain, water or town
+const place = placeLabel(M.place), day = formatInZone(M.start, tz, { day: 'numeric', month: 'short' });
+const no = `No. ${String(index + 1).padStart(2, '0')}`;
+const byType = (t) => M.fragments.filter((f) => f.type === t);
+const words = byType('reflection'), quotes = byType('quote'), senses = byType('sense'), sounds = byType('sound');
+const photos = await Promise.all(byType('image').filter((f) => f.file).map(async (f) => ({ f, img: await createImageBitmap(f.file).catch(() => null) })));
+document.title = `${place} - Hither`;
+
+// ------------------------------------------------------------------------------------------------- the world
+const INK = '#3a2a1f', CREAM = '#fbf7ef';
+// soft, even daylight on cream paper, like the home route; the pull tab blends it into dusk
+const PAPER_LIGHT = {
+  key: '#fff6e6', ki: 2.9, dir: [-0.62, 0.72, 0.5], fill: '#dfe5ee', fi: 1.5, sky: '#fdf9ef', skyG: '#d9d0bd', si: 1.15, leak: '#efe4cf',
+  post: { exposure: 1.12, tint: [1.0, 1.0, 1.0], saturation: 0.96, contrast: 1.04, haze: P.sky[0], hazeStart: 30, hazeEnd: 90, hazeAmount: 0.3, vignette: 0.02, vignetteColor: '#cfc6b4', shadowTint: '#6c6a80' },
+};
+const H = createHarness({
+  ground: P.rim, autoOpen: false, stock: '#fbf7ef', moods: { ...MOODS, paper: PAPER_LIGHT }, mood: 'paper',
+  view: { pitch: 22, dist: 44, target: [0, 3, -6] },
+  bounds: { x0: -64, x1: 64, z0: -46, z1: 30 },
+});
+const D = P2.draw2;
+let r = rng(seedOf(M.id));
+
+function printText(Pc, lines, { x, y, size, color = INK, italic = false, align = 'left', lineGap = 1.35 }) {
+  const { g, box } = Pc, ppu = 1 / Pc.px;
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle';
+  g.font = `${italic ? 'italic ' : ''}${Math.round(size * ppu)}px ${TEXT_FONT}`;
+  lines.forEach((s, i) => g.fillText(s, (x - box.x0) * ppu, (box.y1 - (y - i * size * lineGap)) * ppu));
+  g.restore();
+}
+const wrap = (text, max) => { const out = []; let line = ''; for (const w of String(text).split(/\s+/)) { if ((line + ' ' + w).trim().length > max) { out.push(line); line = w; } else line = (line + ' ' + w).trim(); } if (line) out.push(line); return out; };
+
+// where the river runs (z for each x): a slow meander between the foreground and the nearest hills
+const RIVER_Z = (x) => -10.6 + Math.sin(x / 11 + 0.8) * 0.9;
+
+// the ground: the Moment's paper, the route's dashed line winding through, the words printed beside it
+H.printGround(({ g, ppu, X, Z, washes, drifts, rnd }) => {
+  washes([P.rim, P.hills[0], P.rim, P.sky[1]]);
+  // soft field patches, like a printed map of the land around the stop
+  for (let i = 0; i < 70; i++) {
+    const cx = X(-64 + rnd() * 128), cy = Z(-12 + rnd() * 40), w = (4 + rnd() * 9) * ppu, hgt = (2 + rnd() * 4) * ppu, a = (rnd() - 0.5) * 0.5;
+    g.save(); g.translate(cx, cy); g.rotate(a); g.fillStyle = P2.rgba(P.hills[rnd() < 0.6 ? 0 : 1], 0.22 + rnd() * 0.2);
+    g.beginPath(); for (let k = 0; k < 9; k++) { const t = (k / 9) * Math.PI * 2, rr = 0.78 + rnd() * 0.3; g.lineTo(Math.cos(t) * w / 2 * rr, Math.sin(t) * hgt / 2 * rr); } g.closePath(); g.fill(); g.restore();
+  }
+  // grass marks
+  g.strokeStyle = P2.rgba(P.hills[2], 0.35); g.lineWidth = 0.05 * ppu;
+  for (let i = 0; i < 2600; i++) { const x = X(-64 + rnd() * 128), y = Z(-10 + rnd() * 38), l = (0.25 + rnd() * 0.4) * ppu; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 0.15 * ppu, y - l); g.stroke(); }
+  // the riverbank: a pale band the river runs along
+  g.fillStyle = P2.rgba(P.rim, 0.95); g.beginPath();
+  for (let x = -64; x <= 64; x += 1) g.lineTo(X(x), Z(RIVER_Z(x) - 3.2)); for (let x = 64; x >= -64; x -= 1) g.lineTo(X(x), Z(RIVER_Z(x) + 3.2)); g.closePath(); g.fill();
+  drifts((x, y) => { g.fillStyle = rnd() < 0.5 ? P2.rgba(P.hills[1], 0.25) : P2.rgba('#ffffff', 0.25); g.beginPath(); g.ellipse(x, y, 1.4 + rnd() * 2, 1 + rnd() * 1.2, rnd() * 3, 0, 7); g.fill(); }, { n: 2600 });
+  g.strokeStyle = P2.rgba('#9f9078', 0.9); g.lineWidth = 0.22 * ppu; g.setLineDash([0.4 * ppu, 1.0 * ppu]); g.lineCap = 'round';
+  g.beginPath(); for (let x = -62; x <= 62; x += 1) { const z = -2 + Math.sin(x / 9) * 3.2; x === -62 ? g.moveTo(X(x), Z(z)) : g.lineTo(X(x), Z(z)); } g.stroke(); g.setLineDash([]);
+  const lines = words.length ? wrap(words[0].text, 46).slice(0, 7) : [];
+  g.fillStyle = P2.rgba(INK, 0.8); g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `italic ${Math.round(0.6 * ppu)}px ${TEXT_FONT}`;
+  lines.forEach((s, i) => g.fillText(s, X(-11), Z(3.2 + i * 0.92)));
+  // the postmark: this Moment's place and day
+  const sx = X(12), sy = Z(6.4), R = 1.9 * ppu;
+  g.strokeStyle = P2.rgba('#6b3550', 0.65); g.lineWidth = 0.12 * ppu;
+  g.beginPath(); g.arc(sx, sy, R, 0, 7); g.stroke(); g.beginPath(); g.arc(sx, sy, R * 0.74, 0, 7); g.stroke();
+  g.fillStyle = P2.rgba('#6b3550', 0.7); g.textAlign = 'center';
+  g.font = `600 ${Math.round(0.3 * ppu)}px ${TEXT_FONT}`; g.fillText(place.toUpperCase().slice(0, 16), sx, sy - 0.25 * ppu);
+  g.font = `${Math.round(0.32 * ppu)}px ${TEXT_FONT}`; g.fillText(day.toUpperCase(), sx, sy + 0.35 * ppu);
+});
+
+// the sky, a wide card at the back, with the sun printed on it
+H.popup(P2.shape.rect(170, 60), (Pc) => {
+  Pc.gradient(P.sky[1], P.sky[0], Math.PI / 2);
+  Pc.layer((g) => { g.beginPath(); g.ellipse(-16 + r() * 32, 42, 3.4, 3.4, 0, 0, 7); g.fill(); }, P.sun, { depth: 0.5, shadow: 0.4 });
+  Pc.marks('dot', { color: '#ffffff', alpha: 0.25, size: 0.02, density: 0.3 });
+}, { x: 0, z: -48, res: 0.4 });
+
+// the ridge profiles for each kind of land (height as a share of the ridge's height, along its length t = 0..1)
+const tri = (u) => 1 - Math.abs(((u % 1) + 1) % 1 * 2 - 1);   // a repeating peak, 0..1
+const PROFILE = {
+  mountains: (t, ph) => 0.25 + 0.75 * tri(t * 6 + ph[0] / 6) ** 1.1 * (0.75 + 0.25 * Math.sin(t * 3 + ph[1])),
+  hills: (t, ph) => 0.5 + 0.32 * Math.sin(t * 5.2 + ph[0]) + 0.14 * Math.sin(t * 11.3 + ph[1]) + 0.04 * Math.sin(t * 23 + ph[2]),
+  plain: (t, ph) => 0.3 + 0.06 * Math.sin(t * 7 + ph[0]) + 0.02 * Math.sin(t * 31 + ph[1]),
+  water: (t, ph) => 0.32 + 0.12 * Math.sin(t * 4 + ph[0]) + 0.04 * Math.sin(t * 13 + ph[1]),
+  town: (t, ph, rr) => { const block = Math.floor(t * 34 + ph[0]); const r2 = Math.abs(Math.sin(block * 12.9898 + ph[1]) * 43758.5453) % 1; return 0.35 + 0.45 * r2; },
+};
+const HEIGHT = { mountains: 1.35, hills: 1, plain: 0.55, water: 0.6, town: 0.7 }[form] ?? 1;
+// a plain with mountains on its horizon: rolling rows inside (its pale upper part shows as misty peaks on the route; the look the student picked)
+const rowForm = (n) => form === 'plain-mountains' ? 'hills' : form === 'town' && n < 4 ? 'plain' : form;
+const rowHeight = (n) => form === 'plain-mountains' ? 1 : form === 'town' && n < 4 ? 0.7 : HEIGHT;
+// three torn-paper ridges in the Moment's colours, the same as around its stop on the home route
+const ridgeOf = (f, w, h, seed) => {
+  const rr = rng(seed), ph = [rr() * 6, rr() * 6, rr() * 6], prof = PROFILE[f] || PROFILE.hills;
+  return P2.fromDrawing((g) => {
+    const pts = [[-w / 2, 0]];
+    for (let i = 0; i <= 180; i++) { const t = i / 180; pts.push([-w / 2 + t * w, Math.max(0.3, h * prof(t, ph, rr))]); }
+    pts.push([w / 2, 0]); D.poly(g, pts);
+  }, { w: w + 1, h: h * 1.05, res: 5, name: 'ridge' });
+};
+[[-40, 26, 0, 150, 0.16], [-32, 21, 0, 140, 0.04], [-25, 17, 1, 128, 0], [-19, 12.5, 2, 124, 0], [-13.6, 8, 3, 120, 0]].forEach(([z, hgt, k, w, lift], n) => {
+  // in a town only the nearest row is rooftops; the rows behind stay low hills
+  H.popup(ridgeOf(rowForm(n), w, hgt * rowHeight(n), seedOf(M.id) + n + 1), (Pc) => {
+    Pc.gradient(P2.shade(P.hills[k], 0.08 + lift), P2.shade(P.hills[k], -0.1 + lift), Math.PI / 2);
+    Pc.marks('dot', { color: P2.shade(P.hills[k], -0.3), alpha: 0.25, size: 0.025, density: 0.4 });
+    Pc.rim({ color: P.rim });
+  }, { x: 0, z, res: z < -30 ? 0.4 : 0.6 });
+});
+// small cut-paper trees on the nearest ridge line, as on the home route
+r = rng(seedOf(M.id) + 9);
+const tree = (s) => P2.fromDrawing((g) => { D.poly(g, [[-0.5 * s, 0], [0.5 * s, 0], [0, 2.3 * s]]); D.rect(g, -0.06 * s, 0, 0.12 * s, 0.4 * s); }, { w: s * 1.2, h: s * 2.4, name: 'tree' });
+for (let i = 0; i < 22; i++) {
+  const far = i >= 14, s = far ? 0.9 + r() * 0.8 : 1.2 + r() * 1.6, x = -60 + (far ? (i - 14) * 16 : i * 9) + (r() - 0.5) * 6;
+  const z = far ? -22 - r() * 2 : -13 - r() * 2.5;
+  H.popup(tree(s), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.06), P2.shade(P.hills[3], -0.12), 0); Pc.rim(); }, { x, z, cross: true, sway: 0.3 });
+}
+for (const x of [-44, -37, 38, 46]) H.popup(tree(1.6 + r() * 0.8), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.04), P2.shade(P.hills[3], -0.14), 0); Pc.rim(); }, { x, z: 2 + r() * 3, cross: true, sway: 0.35 });
+
+// the fragments, spread along the walk from left to right
+let slot = 0;
+const nextSpot = () => { const i = slot++, x = -22 + (i % 8) * 6.4 + (r() - 0.5) * 2, z = (i % 2 ? -1.5 : -6) + (r() - 0.5) * 2; return { x, z, yaw: (r() - 0.5) * 0.5 }; };
+const photoPaint = (img) => (Pc) => {
+  const { g, box } = Pc, ppu = 1 / Pc.px, b = 0.3, bottom = 0.7;
+  Pc.fill(CREAM);
+  if (img) Pc.draw(() => {
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    const x = b * ppu, y = b * ppu, w = (box.w - b * 2) * ppu, hh = (box.h - b - bottom) * ppu, s = Math.max(w / img.width, hh / img.height), sw = w / s, sh = hh / s;
+    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, hh); g.restore();
+  });
+  Pc.innerShade('#6c5a44', { alpha: 0.15, blurPx: 6 }); Pc.rim();
+};
+for (const { f, img } of photos) {
+  const ar = img ? img.width / img.height : 4 / 3, w = ar >= 1 ? 7.2 : 5, h = w / ar + 0.7;
+  H.popup(P2.shape.rect(w, h), photoPaint(img), { ...nextSpot(), z: -7 - r() * 2 });
+  void f;
+}
+for (const q of quotes) {
+  const lines = wrap(`“${q.text}”`, 24).slice(0, 4), h = 0.9 + lines.length * 0.62;
+  H.popup(P2.roughen(P2.shape.rect(6.4, h), rng(seedOf(q.id)), { amp: 0.04 }), (Pc) => {
+    Pc.fill(CREAM); Pc.marks('dot', { color: '#d8caa8', alpha: 0.4, size: 0.02, density: 0.3 });
+    printText(Pc, lines, { x: -2.9, y: h - 0.55, size: 0.46, italic: true });
+    if (q.speaker) printText(Pc, [`— ${q.speaker}`], { x: 2.9, y: 0.32, size: 0.3, color: '#5d5848', align: 'right' });
+    Pc.innerShade('#8a7a58', { alpha: 0.22, blurPx: 6 }); Pc.rim();
+  }, nextSpot());
+}
+for (const s of senses) {
+  const label = `${s.senseKind ? `${s.senseKind} · ` : ''}${s.text}`.slice(0, 34), w = Math.max(3.4, label.length * 0.2 + 1.2);
+  H.popup(P2.fromDrawing((g) => { D.poly(g, [[-w / 2, 0], [w / 2 - 0.35, 0], [w / 2, 0.6], [w / 2 - 0.35, 1.2], [-w / 2, 1.2]]); }, { w: w + 0.2, h: 1.3, name: 'tag' }), (Pc) => {
+    const { g } = Pc;
+    Pc.fill(s.senseKind === 'temperature' ? '#f0c9a4' : s.senseKind === 'smell' ? '#dcdcae' : '#e9d9b6');
+    Pc.draw(() => { g.fillStyle = INK; g.beginPath(); g.arc(w / 2 - 0.6, 0.6, 0.1, 0, 7); g.fill(); });
+    printText(Pc, [label], { x: -w / 2 + 0.25, y: 0.6, size: 0.36 });
+    Pc.rim();
+  }, nextSpot());
+}
+for (const snd of sounds) {
+  const loud = Array.isArray(snd.loudness) && snd.loudness.length ? snd.loudness : Array.from({ length: 24 }, (_, i) => 0.4 + 0.4 * Math.abs(Math.sin(i * 0.7)));
+  const leaf = P2.fromDrawing((g) => { g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(1.3, 0.6, 1.2, 2.6, 0, 3.6); g.bezierCurveTo(-1.2, 2.6, -1.3, 0.6, 0, 0); g.fill(); D.rect(g, -0.05, 0, 0.1, 0.4); }, { w: 2.8, h: 3.8, name: 'leaf' });
+  H.popup(leaf.map(([x, y]) => [x * 1.3, y * 1.3]), (Pc) => {
+    const { g } = Pc;
+    Pc.gradient('#7d9a62', '#5b7646', 0.1);
+    Pc.draw(() => {
+      g.strokeStyle = P2.rgba('#eee3c8', 0.75); g.lineCap = 'round'; g.lineWidth = 0.06; g.beginPath(); g.moveTo(0, 0.2); g.lineTo(0, 3.45 * 1.3); g.stroke();
+      loud.slice(0, 24).forEach((a, i) => { const y = (0.35 + i * 0.13) * 1.3, side = i % 2 ? 1 : -1, len = a * 1.3 * (1.05 - Math.abs(y / 1.3 - 1.6) * 0.35); g.lineWidth = 0.035; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(side * len * 0.5, y + 0.12, side * len, y + 0.32); g.stroke(); });
+    });
+    Pc.rim();
+  }, { ...nextSpot(), cross: true, sway: 0.5 });
+}
+for (const w of words.slice(1)) {
+  const lines = wrap(w.text, 26).slice(0, 5), h = 0.8 + lines.length * 0.62;
+  H.popup(P2.shape.rect(6.6, h), (Pc) => {
+    const { g, box } = Pc;
+    Pc.fill(CREAM);
+    Pc.draw(() => { g.strokeStyle = P2.rgba('#c9bba0', 0.8); g.lineWidth = 0.03; for (let y = box.y0 + 0.4; y < box.y1 - 0.3; y += 0.62) { g.beginPath(); g.moveTo(box.x0 + 0.25, y); g.lineTo(box.x1 - 0.25, y); g.stroke(); } });
+    printText(Pc, lines, { x: -3.0, y: h - 0.5, size: 0.42 });
+    Pc.rim();
+  }, nextSpot());
+}
+// fresh grass along the front: slotted crosses that sway
+r = rng(seedOf(M.id) + 21);
+for (let i = 0; i < 10; i++) {
+  const rr = rng(seedOf(M.id) + 30 + i);
+  H.popup(P2.fromDrawing((g) => { for (let k = 0; k < 6; k++) { const x = -0.8 + k * 0.32, hh = 0.9 + rr() * 1.1, lean = (rr() - 0.5) * 0.5; D.poly(g, [[x - 0.1, 0], [x + 0.1, 0], [x + lean, hh]]); } D.rect(g, -0.9, 0, 1.8, 0.12); }, { w: 2.2, h: 2.2, name: 'tuft' }),
+    (Pc) => { Pc.gradient(P.hills[1], P.hills[2], 0); Pc.rim(); }, { x: -40 + i * 9 + (r() - 0.5) * 4, z: 2 + r() * 4, cross: true, sway: 0.7, scale: 0.9 + r() * 0.5 });
+}
+
+H.start();
+
+// ------------------------------------------------------------------------------------------------- movement
+// The river: a strip of printed paper laid on the bank, its pattern flowing slowly; speed and glints follow the mood.
+const THREE = H.THREE;
+const FLOW = { calm: 0.035, fresh: 0.06, warm: 0.025, blue: 0.02 }[mood] ?? 0.035;
+const water = (() => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const g = c.getContext('2d');
+  const deep = P2.mix(P2.mix(P.sky[1], '#6f93ab', 0.55), P.hills[3], 0.2), light = P2.mix(P.sky[0], '#ffffff', 0.55);
+  g.fillStyle = deep; g.fillRect(0, 0, 512, 64);
+  const rr = rng(seedOf(M.id) + 5);
+  for (let i = 0; i < 70; i++) { g.fillStyle = P2.rgba(rr() < 0.7 ? light : P.sun, 0.45 + rr() * 0.45); const x = rr() * 512, y = 6 + rr() * 52, w = 18 + rr() * 60; g.beginPath(); g.ellipse(x, y, w / 2, 1.2 + rr() * 1.6, 0, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 1); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+{
+  const geo = new THREE.PlaneGeometry(132, 4.4, 264, 1), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i); pos.setY(i, pos.getY(i) - (RIVER_Z(x) + 10.6)); }
+  geo.rotateX(-Math.PI / 2); geo.translate(0, 0.03, -10.6);
+  const river = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: water }));
+  river.receiveShadow = true; H.scene.add(river);
+  // a pale cut edge along both banks
+  for (const side of [-1, 1]) {
+    const eg = new THREE.PlaneGeometry(132, 0.18, 264, 1), ep = eg.attributes.position;
+    for (let i = 0; i < ep.count; i++) { const x = ep.getX(i); ep.setY(i, ep.getY(i) - (RIVER_Z(x) + 10.6) + side * 2.22); }
+    eg.rotateX(-Math.PI / 2); eg.translate(0, 0.04, -10.6);
+    H.scene.add(new THREE.Mesh(eg, new THREE.MeshLambertMaterial({ color: '#fbf7ef' })));
+  }
+}
+
+// The living air, chosen by the Moment's mood; every kind fades between day and evening with the pull tab.
+const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: 3.6, seed: seedOf(M.id) % 100000, wind: [1, 0.15] });
+life.flock({ size: 5, every: mood === 'warm' ? 9 : 14, cross: 16, height: 3.4, span: 70, colors: ['#4a4038', '#5a5048'], day: 1, night: 1.6 });
+life.cloudShadows({ count: 4, alpha: 0.1, speed: 0.4, day: 1, night: 0 });
+life.mist({ count: 8, y: 1.2, alpha: 0.12, color: P.sky[0], day: 0.7, night: 1.3 });
+life.motes({ count: 22, colors: ['#fff6c8', '#ffe7a0'], glow: 0.8, size: [0.025, 0.04], height: [0.3, 1.8], near: 14, day: 0, night: 1 });   // fireflies at evening
+if (mood === 'fresh') {
+  life.flyers({ count: 6, colors: ['#f4e3a0', '#f7f1e2', '#e9c8c8'], size: 0.24, day: 1, night: 0 });
+  life.fallers({ count: 14, cut: 'petal', colors: ['#f6e6e2', '#f2d8d4', '#fbf7ef'], size: [0.16, 0.24], day: 1, night: 0.3 });
+} else if (mood === 'warm') {
+  life.motes({ count: 50, colors: ['#d9a95a', '#e6bf7a'], size: [0.02, 0.035], speed: [0.12, 0.3], rise: 0.05, near: 14, day: 1, night: 0.6 });   // warm pollen, matte paper
+} else if (mood === 'blue') {
+  life.motes({ count: 30, colors: ['#e8f0ff', '#fff6c8'], glow: 0.7, size: [0.025, 0.04], near: 14, day: 0.8, night: 1.2 });
+} else {
+  life.motes({ count: 50, colors: ['#fbf7ef', '#f3ead6'], size: [0.02, 0.035], speed: [0.1, 0.25], near: 14, day: 1, night: 0.4 });
+}
+H.onStep((t, dt) => { life.update(dt, H.target); water.offset.x -= dt * FLOW; });
+
+// ------------------------------------------------------------------------------------------------- walking sideways
+const PAN = 24;
+let pan = SNAP ? -5 : -PAN * 0.6, goal = pan, shadowX = pan;
+const pitch = 0.46, dist = 50, look = { x: 0, y: 0, tx: 0, ty: 0 };
+addEventListener('pointermove', (e) => { if (reduced) return; look.tx = (e.clientX / innerWidth - 0.5) * 2; look.ty = (e.clientY / innerHeight - 0.5) * 2; });
+H.setCameraController((time, dt, { camera, target, lights, fitShadow, setFocus, shadowAt }) => {
+  pan += (goal - pan) * (reduced ? 1 : 1 - Math.exp(-dt * 5));
+  look.x += (look.tx - look.x) * (1 - Math.exp(-dt * 3)); look.y += (look.ty - look.y) * (1 - Math.exp(-dt * 3));
+  const settle = reduced ? 0 : Math.max(0, 1 - time / 2.6), e = settle * settle * (3 - 2 * settle);   // a slow push in on opening
+  // the picture for the route: a wider view from higher up, the sky, all the hills, the river and the pieces
+  const p = SNAP ? 0.4 : pitch + e * 0.22 + look.y * 0.05, d = SNAP ? 78 : dist + e * 10;
+  target.set(pan + look.x * 1.5, SNAP ? 7 : 4.5, SNAP ? -12 : -10);
+  camera.position.set(pan + Math.sin(time * 0.2) * 0.3 + look.x * 3, target.y + Math.sin(p) * d + Math.sin(time * 0.15) * 0.25, target.z + Math.cos(p) * d);
+  camera.lookAt(target);
+  setFocus(pan, 2, -5);
+  if (Math.abs(pan - shadowX) > 3) { shadowX = pan; shadowAt.set(pan, 0, -6); fitShadow(lights, shadowAt); }
+});
+const panBy = (d) => { goal = Math.max(-PAN, Math.min(PAN, goal + d)); hideHint(); };
+addEventListener('wheel', (e) => { e.preventDefault(); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; panBy(d * 0.03); unlockSound(); }, { passive: false });
+let swipe = null;
+addEventListener('pointerdown', (e) => { unlockSound(); if (e.target.closest('button, textarea, .moment-card, .pulltab')) return; swipe = { x: e.clientX, y: e.clientY, g: goal }; });
+addEventListener('pointermove', (e) => { if (!swipe) return; const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, d = Math.abs(dy) > Math.abs(dx) ? dy : dx; goal = Math.max(-PAN, Math.min(PAN, swipe.g - d * 0.06)); hideHint(); });
+addEventListener('pointerup', () => { swipe = null; });
+addEventListener('keydown', (e) => {
+  if (e.target.closest?.('textarea')) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); panBy(e.key === 'ArrowRight' ? 3 : -3); }
+  if (e.key === 'Escape') foldBack();
+});
+
+// the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
+H.cue(0.35, () => H.setOpen(true));
+if (SNAP) {
+  const key = `${M.fragments.map((f) => f.id).join(',')}|v6`;   // v3: the land has a shape (landform.js)
+  setTimeout(() => H.renderer.domElement.toBlob((blob) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob }, location.origin), 'image/jpeg', 0.86), 3600);
+}
+let folding = false;
+function foldBack() {
+  if (folding) return; folding = true;
+  H.setOpen(false); music.stop?.(); ambience.stop();
+  setTimeout(close, reduced ? 0 : 1200);
+}
+
+// ------------------------------------------------------------------------------------------------- music and sound
+const music = new FeltPianoPlayer(scoreFor(mood, seedOf(M.id)));
+const ambience = startAmbience({ mood, sounds });
+let soundOn = true, unlocked = false;
+function unlockSound() {
+  if (unlocked || !soundOn) return; unlocked = true;
+  music.start(); ambience.start();
+}
+function setSound(on) {
+  soundOn = on;
+  if (on) { unlocked = false; unlockSound(); music.setMuted?.(false); } else { music.setMuted?.(true); ambience.stop(); }
+  soundButton.textContent = on ? 'Sound off' : 'Sound on';
+}
+
+// ------------------------------------------------------------------------------------------------- the paper on top
+const pop = (label, shape, cls, onclick) => el('button', { type: 'button', class: `pop ${cls || ''}`, 'data-shape': shape, onclick }, label);
+const soundButton = pop('Sound off', 'bars', '', () => setSound(!soundOn));
+const hint = el('span', { class: 'scene-hint' }, 'scroll or swipe to walk · pull for evening');
+function hideHint() { hint.classList.add('gone'); }
+const bar = el('div', { class: 'scene-bar' },
+  el('span', { class: 'scene-chip' }, el('b', {}, place), ` ${day}, ${tod}`),
+  el('div', { class: 'scene-acts' }, pop('Write back', 'nib', '', writeBack), soundButton, pop('Fold it back', 'dogear', 'pop-green', foldBack)));
+
+// the Moment's own postcard, lying in the scene: the words then, the Replies, the stamp and "To: me, now"
+const replies = (await db.listReplies(Q.get('trip'))).filter((x) => x.momentId === M.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+const replyList = el('div', { class: 'card-replies' }, replies.map((x) => replyEl(x)));
+function replyEl(x) { return el('p', { class: 'card-reply' }, x.text, el('small', {}, new Date(x.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))); }
+const now = new Date();
+const card = el('div', { class: 'moment-card', tabindex: '0', role: 'button', 'aria-label': `The postcard of ${place}. Tap to read it closer`, 'aria-expanded': 'false' },
+  el('div', { class: 'msg' },
+    el('span', { class: 'label' }, `${no} · ${place}`),
+    el('h2', {}, place),
+    el('span', { class: 'when' }, `${day}, ${tod}`),
+    words[0] ? el('p', {}, words[0].text) : quotes[0] ? el('p', {}, `“${quotes[0].text}”${quotes[0].speaker ? ` — ${quotes[0].speaker}` : ''}`) : null,
+    senses.length ? el('span', { class: 'feel' }, senses.map((s) => s.text).join(' · ')) : null,
+    replyList,
+    sounds[0]?.file ? el('button', { type: 'button', class: 'link card-play', onclick: (e) => { e.stopPropagation(); playRecording(); } }, 'Play the sound') : null),
+  el('div', { class: 'rule' }),
+  el('div', { class: 'addr' }, el('span', { class: 'card-stamp' }), el('span', { class: 'card-pm' }), el('i', {}, 'To: me, now'),
+    el('i', {}, now.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })), el('i', {}, now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))));
+const toggleCard = () => { const on = card.classList.toggle('closer'); card.setAttribute('aria-expanded', String(on)); H.recordFlap?.({ size: 0.4, up: on }); };
+card.addEventListener('click', toggleCard);
+card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleCard(); } });
+let recording = null;
+function playRecording() { if (!recording) { recording = new Audio(URL.createObjectURL(sounds[0].file)); } recording.currentTime = 0; recording.play(); }
+
+// write back: a blank slip from today, saved as a Reply on this Moment (never sent to the AI)
+function writeBack() {
+  if (document.querySelector('.slip-new')) return document.querySelector('.slip-new textarea').focus();
+  const ta = el('textarea', { id: 'reply-text', 'aria-label': 'Write back to this moment', placeholder: 'From today…', rows: '4' });
+  const slip = el('div', { class: 'slip-new', role: 'dialog', 'aria-label': 'Write back' }, ta,
+    el('div', { class: 'slip-acts' },
+      el('button', { type: 'button', class: 'link', onclick: () => slip.remove() }, 'Not now'),
+      pop('Keep it', 'stamp', 'pop-dark', async () => {
+        const text = ta.value.trim(); if (!text) return ta.focus();
+        const reply = makeReply({ tripId: Q.get('trip'), momentId: M.id, text });
+        await db.putReply(reply); replyList.append(replyEl(reply)); slip.remove(); H.recordFlap?.({ size: 0.5, up: false });
+      })));
+  document.body.append(slip); ta.focus();
+}
+
+// pull for evening: the light goes from the Moment's day to dusk
+const tab = el('div', { class: 'pulltab', role: 'slider', tabindex: '0', 'aria-label': 'Light, from day to evening', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, el('div', { class: 'grip' }), el('span', {}, 'pull for evening'));
+let eve = 0;
+const setEve = (v) => { eve = Math.max(0, Math.min(1, v)); H.mixMood('paper', 'dusk', eve); life.setNight(eve); tab.style.setProperty('--k', eve); tab.setAttribute('aria-valuenow', String(Math.round(eve * 100))); ambience.evening(eve); };
+let tabDrag = null;
+tab.addEventListener('pointerdown', (e) => { e.stopPropagation(); unlockSound(); tabDrag = { y: e.clientY, v: eve }; tab.setPointerCapture(e.pointerId); });
+tab.addEventListener('pointermove', (e) => { if (tabDrag) setEve(tabDrag.v + (e.clientY - tabDrag.y) / (innerHeight * 0.5)); });
+tab.addEventListener('pointerup', () => { if (tabDrag) H.recordFlap?.({ size: 0.3, up: false }); tabDrag = null; });
+tab.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setEve(eve + (e.key === 'ArrowDown' ? 0.1 : -0.1)); } });
+
+const turn = el('span', { class: 'scene-turn' }, 'Turn your phone sideways for the full scene');
+if (!SNAP) {
+  document.body.append(el('main', { class: 'scene-ui', 'aria-label': `${no}, ${place}` }, el('h1', { class: 'visually-hidden' }, `${no}, ${place}`), bar, hint, card, tab, turn));
+  document.querySelector('.scene-ui h1').setAttribute('tabindex', '-1');
+  document.querySelector('.scene-ui h1').focus({ preventScroll: true });
+}

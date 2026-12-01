@@ -1,9 +1,19 @@
+import './fonts.js';
 import './style.css';
 import { startApp } from './ui/app.js';
 
 // Home with the trip list, "Start a new trip" and the trip page (ticket 02).
 // Trips are stored on the phone in IndexedDB (src/store/db.js).
-startApp(document.getElementById('app'));
+// Development only: ?demo adds a demo trip (src/dev/demo.js) and opens it.
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('demo')) {
+  import('./dev/demo.js').then(async ({ addDemoTrip }) => {
+    const trip = await addDemoTrip();
+    history.replaceState(null, '', `${location.pathname}#/trip/${encodeURIComponent(trip.id)}`);
+    startApp(document.getElementById('app'));
+  });
+} else {
+  startApp(document.getElementById('app'));
+}
 
 // Build check: three.js and the papercraft kit are bundled from local files
 // (spec R30). They are loaded as a separate chunk so the home screen stays

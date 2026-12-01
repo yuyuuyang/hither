@@ -18,3 +18,7 @@ Requirements: R18, R19, R20, R21, R22, R23
 
 ## Out of scope
 - AI setting pieces (later list).
+
+## Comments
+
+- 2026-12-01: also read a `setting` (one of mountains, hills, plain, water, town) from photos and words, so each Moment's scene and its stop on the route take the right shape of land; until then `src/model/landform.js` guesses it from the place name and words.

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Savannah, evening · 2D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400&family=EB+Garamond:ital@0;1&display=swap">
+<style>
+  /* One moment from the student's trip, built only from its fragments: the sunset photo is the scene's back wall,
+     the zebra and sky photos stand as printed cards, the journal entry is printed on the ground, Emily's line is a
+     slip, "hot" and "fresh grass" are tags. Paper layers in the photo's own colours sit between them. */
+  :root {
+    --ink: #2e2219; --cream: #f6eedd; --card: #fbf5e8; --line: #d9c9a8;
+    --sky-top: #f0a23a; --sky-low: #f6c56b; --far: #9a5a34; --trees: #3a271b; --mid: #6e6436; --near: #b98a45; --near-dark: #9c7136;
+    --display: 'Cormorant Garamond', Georgia, serif; --body: 'EB Garamond', Georgia, serif;
+    color-scheme: light;
+  }
+  html, body { height: 100%; margin: 0; }
+  body { overflow: hidden; background: var(--sky-top); color: var(--ink); font: 16px/1.4 var(--body); overscroll-behavior: none; }
+  .land { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; outline: none; }
+  .land:focus-visible { box-shadow: inset 0 0 0 3px var(--ink); }
+  .land.panning { cursor: grabbing; }
+  .layer { position: absolute; left: 0; bottom: 0; height: 100%; width: var(--world); will-change: transform; pointer-events: none; }
+  .layer > * { pointer-events: auto; }
+  .sky { background: linear-gradient(var(--sky-top), var(--sky-low) 62%, #f3d08c); }
+  .sky::after { content: ""; position: absolute; inset: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85 .55' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .2 0 0 0 0 .1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E"); mix-blend-mode: multiply; }
+  svg.cut { position: absolute; left: 0; bottom: 0; width: 100%; overflow: visible; }
+  /* every cut layer: a pale lip on the lit top edge, a contact shadow and a soft cast shadow */
+  .cut path { filter: drop-shadow(0 -1.2px 0 rgb(255 236 200 / .55)) drop-shadow(0 2px 1px rgb(40 20 10 / .35)) drop-shadow(0 14px 16px rgb(60 25 10 / .28)); }
+
+  .print { position: absolute; background: var(--card); padding: 7px 7px 26px; box-shadow: 0 1px 1px rgb(40 20 10 / .3), 0 18px 26px -14px rgb(40 20 10 / .55); transform: rotate(var(--r, 0deg)); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .print img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .print figcaption { position: absolute; left: 10px; right: 10px; bottom: 5px; font: italic 13px var(--body); color: #6c5a44; display: flex; justify-content: space-between; }
+  .print.held, .bit.held { z-index: 20 !important; box-shadow: 0 2px 2px rgb(40 20 10 / .25), 0 30px 40px -18px rgb(40 20 10 / .6); scale: 1.04; cursor: grabbing; }
+  .sun { position: absolute; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; cursor: grab; touch-action: none;
+    background: radial-gradient(circle at 42% 40%, #ffe49a, #f39a2a 55%, #d8461c); box-shadow: 0 0 0 10px rgb(255 214 140 / .28), 0 0 60px 22px rgb(255 170 70 / .55); }
+  .sun:focus-visible { outline: 3px solid var(--ink); outline-offset: 6px; }
+  .words { position: absolute; left: 0; bottom: 0; width: 100%; height: 24%; display: flex; align-items: center; padding-left: 9%; pointer-events: none; }
+  .words p { margin: 0; max-width: 46ch; font: italic clamp(17px, 2.3vh, 22px)/1.5 var(--body); color: #3a2614; opacity: .86; transform: perspective(500px) rotateX(24deg); transform-origin: 50% 100%; mix-blend-mode: multiply; text-wrap: pretty; }
+  .bit { position: absolute; background: var(--cream); box-shadow: 0 1px 1px rgb(40 20 10 / .3), 0 14px 20px -12px rgb(40 20 10 / .5); transform: rotate(var(--r, 0deg)); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .slip { padding: 12px 16px 10px; width: min(250px, 62vw); font: italic 18px/1.35 var(--body); }
+  .slip small { display: block; margin-top: 6px; text-align: right; font: 14px var(--body); font-style: normal; color: #6c5a44; }
+  .tag { padding: 7px 26px 7px 12px; font: 16px var(--body); clip-path: polygon(0 0, 86% 0, 100% 50%, 86% 100%, 0 100%); }
+  .tag b { font-weight: 500; font-variant: small-caps; letter-spacing: .04em; color: #7a4a22; margin-right: 6px; }
+  .tag.hot { background: #f2c9a4; }
+  .tag.grass { background: #d9dcae; }
+  .dusk { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#5a2a4a, #c2502a 60%, #f0a050); mix-blend-mode: multiply; opacity: 0; }
+  .bar { position: fixed; z-index: 30; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 10px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); pointer-events: none; }
+  .chip { background: rgb(251 245 232 / .9); padding: 5px 10px; font: italic 14px var(--body); box-shadow: 0 6px 12px -8px rgb(40 20 10 / .5); }
+  .chip b { font: 500 17px var(--display); font-style: normal; display: block; }
+  .hint { pointer-events: none; text-align: right; }
+  @media (prefers-reduced-motion: reduce) { .layer { will-change: auto; } }
+</style>
+
+<div class="bar"><span class="chip"><b>Savannah, evening</b>sundown · the river bank</span><span class="chip hint">scroll or swipe to walk · drag the sun down</span></div>
+<div class="land" id="land" tabindex="0" aria-label="Savannah, evening. A scene made from this moment's photos and words. Scroll, swipe or use the arrow keys to walk sideways.">
+  <div class="layer sky" data-depth="0.08"></div>
+  <div class="layer" data-depth="0.16"><button type="button" class="sun" id="sun" aria-label="The sun. Drag it down or use the arrow keys to bring on the evening" style="left:30%;top:20%"></button></div>
+  <div class="layer" data-depth="0.3">
+    <figure class="print" style="left:12%;top:12%;width:min(58vh,62vw);height:min(43vh,46vw);--r:-1.4deg;margin:0;z-index:1" aria-label="Photo: the sun setting over acacia trees, a hippo grazing on the river bank"><img src="photos/sunset.jpg" alt=""><figcaption><span>the red sun</span><span>sundown</span></figcaption></figure>
+    <figure class="print" style="left:56%;top:8%;width:min(36vh,40vw);height:min(20vh,23vw);--r:2deg;margin:0" aria-label="Photo: a wide sky of clouds over the bush"><img src="photos/sky.jpg" alt=""><figcaption><span>the sky that day</span><span></span></figcaption></figure>
+  </div>
+  <div class="layer" data-depth="0.45"><svg class="cut" id="far" viewBox="0 0 1000 200" preserveAspectRatio="none" style="height:46%" aria-hidden="true"></svg></div>
+  <div class="layer" data-depth="0.62"><svg class="cut" id="trees" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMax slice" style="height:52%" aria-hidden="true"></svg></div>
+  <div class="layer" data-depth="0.8">
+    <svg class="cut" id="mid" viewBox="0 0 1000 120" preserveAspectRatio="none" style="height:36%" aria-hidden="true"></svg>
+    <figure class="print" style="left:47%;bottom:22%;width:min(30vh,34vw);height:min(22vh,25vw);--r:-3deg;margin:0;z-index:3" aria-label="Photo: zebras and a wildebeest grazing under a misty hill"><img src="photos/zebras.jpg" alt=""><figcaption><span>zebras in the mist</span><span></span></figcaption></figure>
+  </div>
+  <div class="layer" data-depth="1">
+    <svg class="cut" id="near" viewBox="0 0 1000 100" preserveAspectRatio="none" style="height:25%" aria-hidden="true"></svg>
+    <div class="words"><p>swallowing a red sun every day taught me about myself. i don’t know how or why i’m here, but i can find meaning in a sundowning savannah, because among this low-lying terrain i am untamed, i am changed, i am changing. i am changing, in the evening light.</p></div>
+    <div class="bit slip" style="left:66%;bottom:27%;--r:2.5deg;z-index:4" tabindex="0" aria-label="Emily's words">“i am changing, in the evening light.”<small>— E., hostel friend</small></div>
+    <div class="bit tag hot" style="left:40%;bottom:30%;--r:-5deg;z-index:4" tabindex="0"><b>temperature</b>hot</div>
+    <div class="bit tag grass" style="left:84%;bottom:14%;--r:6deg;z-index:4" tabindex="0"><b>smell</b>fresh grass</div>
+    <svg class="cut" id="tufts" viewBox="0 0 1000 60" preserveAspectRatio="none" style="height:9%;z-index:5;pointer-events:none" aria-hidden="true"></svg>
+  </div>
+  <div class="dusk" id="dusk"></div>
+</div>
+
+<script>
+(() => {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const land = document.getElementById('land'), layers = [...land.querySelectorAll('.layer')];
+  const world = () => Math.max(innerWidth * 2.2, innerHeight * 2.4);
+  const setWorld = () => document.documentElement.style.setProperty('--world', `${world()}px`);
+  setWorld();
+
+  // seeded random so the cut layers are the same every time
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const ridge = (w, h, base, amp, step, wob = 0.5) => { let d = `M0 ${h} L0 ${base}`; for (let x = 0; x <= w; x += step) d += ` L${x} ${(base - Math.sin(x / 160) * amp * 0.5 - r() * amp * wob).toFixed(1)}`; return d + ` L${w} ${h} Z`; };
+  document.getElementById('far').innerHTML = `<path d="${ridge(1000, 200, 120, 26, 18)}" fill="var(--far)"/>`;
+  document.getElementById('mid').innerHTML = `<path d="${ridge(1000, 120, 40, 14, 12, 0.7)}" fill="var(--mid)"/>`;
+  document.getElementById('near').innerHTML = `<path d="${ridge(1000, 100, 22, 10, 10, 0.8)}" fill="var(--near)"/>`;
+  // acacias: a thin trunk and a flat umbrella crown, one connected cut-out each
+  const acacia = (x, base, h, w) => {
+    const top = base - h, tw = Math.max(2.5, w * 0.05);
+    let d = `M${x - tw} ${base} L${x - tw * 0.6} ${top + h * 0.25} L${x - w * 0.22} ${top + h * 0.12} L${x - w * 0.2} ${top + h * 0.08} L${x} ${top + h * 0.2} L${x + w * 0.18} ${top + h * 0.06} L${x + w * 0.2} ${top + h * 0.1} L${x + tw * 0.6} ${top + h * 0.25} L${x + tw} ${base} Z`;
+    let crown = ''; const n = 7; for (let i = 0; i < n; i++) { const cx = x - w / 2 + (i + 0.5) * w / n, cy = top + h * 0.06 + (r() - 0.5) * h * 0.05, rx = w / n * 0.9, ry = h * (0.07 + r() * 0.04); crown += `M${cx - rx} ${cy} a${rx} ${ry} 0 1 0 ${rx * 2} 0 a${rx} ${ry} 0 1 0 ${-rx * 2} 0 Z `; }
+    return d + ' ' + crown;
+  };
+  let trees = ''; [[90, 230, 150, 150], [300, 250, 110, 120], [520, 240, 175, 190], [700, 255, 95, 100], [880, 235, 160, 170]].forEach(([x, b, h, w]) => trees += acacia(x, b, h, w));
+  document.getElementById('trees').innerHTML = `<path d="${trees}" fill="var(--trees)" fill-rule="nonzero"/><path d="${ridge(1000, 300, 262, 8, 14)}" fill="var(--trees)"/>`;
+  let tufts = ''; for (let x = 6; x < 1000; x += 22 + r() * 30) { const h = 26 + r() * 30; tufts += `M${x} 60 L${x + 3} ${60 - h} L${x + 6} 60 L${x + 7} ${60 - h * 0.7} L${x + 10} 60 L${x + 12} ${60 - h * 0.85} L${x + 15} 60 Z `; }
+  document.getElementById('tufts').innerHTML = `<path d="${tufts}" fill="#8a8a3a"/>`;
+
+  // walking sideways: each layer moves at its own depth
+  let pan = 0, goal = 0, glide = 0;
+  const panMax = () => world() - innerWidth;
+  const apply = () => layers.forEach(l => { l.style.transform = `translate3d(${(-pan * +l.dataset.depth).toFixed(1)}px,0,0)`; });
+  const to = (v, now) => { goal = Math.max(0, Math.min(panMax(), v)); if (now || reduced) { pan = goal; apply(); return; }
+    if (!glide) glide = requestAnimationFrame(function step() { pan += (goal - pan) * 0.16; if (Math.abs(goal - pan) < 0.4) pan = goal; apply(); glide = pan === goal ? 0 : requestAnimationFrame(step); }); };
+  land.addEventListener('wheel', (e) => { e.preventDefault(); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; to(goal + d * (e.deltaMode === 1 ? 32 : 1) * 1.4); }, { passive: false });
+  land.addEventListener('keydown', (e) => { if (e.target !== land) return; if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); to(goal + (e.key === 'ArrowRight' ? 120 : -120)); } });
+  let drag = null;
+  land.addEventListener('pointerdown', (e) => { if (e.target.closest('.print, .bit, .sun')) return; drag = { x: e.clientX, y: e.clientY, g: goal }; land.classList.add('panning'); land.setPointerCapture(e.pointerId); });
+  land.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y, d = Math.abs(dy) > Math.abs(dx) ? dy : dx; to(drag.g - d * 1.6, true); });
+  const end = () => { drag = null; land.classList.remove('panning'); };
+  land.addEventListener('pointerup', end); land.addEventListener('pointercancel', end);
+
+  // pick up any piece and move it
+  land.querySelectorAll('.print, .bit').forEach(b => {
+    let h = null;
+    b.addEventListener('pointerdown', (e) => { e.stopPropagation(); h = { x: e.clientX, y: e.clientY, l: b.offsetLeft, t: b.offsetTop }; b.style.bottom = 'auto'; b.style.top = `${h.t}px`; b.classList.add('held'); b.setPointerCapture(e.pointerId); });
+    b.addEventListener('pointermove', (e) => { if (!h) return; b.style.left = `${h.l + e.clientX - h.x}px`; b.style.top = `${h.t + e.clientY - h.y}px`; });
+    const up = () => { if (!h) return; h = null; b.classList.remove('held'); b.style.setProperty('--r', `${((Math.random() - 0.5) * 7).toFixed(1)}deg`); };
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  });
+
+  // the sun: drag it down and the evening comes on ("swallowing a red sun")
+  const sun = document.getElementById('sun'), dusk = document.getElementById('dusk');
+  let sy = 0.2;
+  const setSun = (v) => { sy = Math.max(0.08, Math.min(0.62, v)); sun.style.top = `${(sy * 100).toFixed(1)}%`; const k = (sy - 0.2) / 0.42;
+    dusk.style.opacity = Math.max(0, k * 0.55).toFixed(3); sun.style.filter = `saturate(${1 + k * 0.6}) brightness(${1 - k * 0.15})`; sun.setAttribute('aria-valuenow', Math.round(k * 100)); };
+  sun.setAttribute('role', 'slider'); sun.setAttribute('aria-valuemin', '0'); sun.setAttribute('aria-valuemax', '100');
+  let sd = null;
+  sun.addEventListener('pointerdown', (e) => { e.stopPropagation(); sd = { y: e.clientY, v: sy }; sun.setPointerCapture(e.pointerId); });
+  sun.addEventListener('pointermove', (e) => { if (sd) setSun(sd.v + (e.clientY - sd.y) / innerHeight); });
+  sun.addEventListener('pointerup', () => sd = null);
+  sun.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setSun(sy + (e.key === 'ArrowDown' ? 0.04 : -0.04)); } });
+  setSun(0.2);
+  addEventListener('resize', () => { setWorld(); to(goal, true); });
+  apply();
+})();
+</script>

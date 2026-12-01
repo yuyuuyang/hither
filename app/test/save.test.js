@@ -145,3 +145,32 @@ test("old fragments without a moment get the first fragment's id as the moment i
   assert.deepEqual([...store.moments.keys()].sort(), ['old-a', 'old-c']);
   assert.equal(await assignMissingMoments('t1', { store }), false, 'nothing left to do');
 });
+
+// Ticket 14: the person's own choice on the capture form ("Joins … · Change").
+test('saveFragment: choosing "new" starts a new moment even at the same place and time', async () => {
+  const a = frag(GION, '2026-04-03T05:00:00.000Z');
+  const store = memoryStore();
+  const first = await saveFragment(a, { store });
+  const b = frag(GION, '2026-04-03T05:10:00.000Z');
+  const second = await saveFragment(b, { choice: 'new', store });
+  assert.notEqual(second.momentId, first.momentId);
+  assert.equal(second.momentChosen, true);
+  assert.equal(store.moments.size, 2);
+});
+
+test('saveFragment: choosing an earlier moment joins it even when the rule would not', async () => {
+  const store = memoryStore();
+  const first = await saveFragment(frag(GION, '2026-04-03T05:00:00.000Z'), { store });
+  const far = await saveFragment(frag(FAR, '2026-04-03T09:00:00.000Z'), { choice: first.momentId, store });
+  assert.equal(far.momentId, first.momentId);
+});
+
+test('saveFragment: a chosen moment is kept when the place is edited later', async () => {
+  const store = memoryStore();
+  const first = await saveFragment(frag(GION, '2026-04-03T05:00:00.000Z'), { store });
+  const other = await saveFragment(frag(FAR, '2026-04-03T05:05:00.000Z'), { store });
+  const chosen = await saveFragment(frag(FAR, '2026-04-03T05:06:00.000Z'), { choice: first.momentId, store });
+  const edited = await saveFragment({ ...chosen, time: '2026-04-03T05:07:00.000Z' }, { store });
+  assert.equal(edited.momentId, first.momentId);
+  assert.notEqual(edited.momentId, other.momentId);
+});

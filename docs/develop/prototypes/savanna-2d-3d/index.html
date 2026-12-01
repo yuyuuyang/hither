@@ -1,0 +1,69 @@
+<title>Savannah Evening, 2D or 3D</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400&family=EB+Garamond:ital@0;1&display=swap">
+<style>
+  /* Layout: a thin paper bar with the 2D / 3D switch over one live prototype filling the rest of the screen.
+     Single look on purpose: the Hither paper palette in both themes. */
+  :root {
+    --paper: #f4ede0; --card: #fbf7ef; --ink: #34302a; --ink-soft: #6b6258; --line: #d9cdb8; --green: #4f6a4a;
+    --display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif; --body: 'EB Garamond', Georgia, 'Times New Roman', serif;
+    color-scheme: light;
+  }
+  html, body { height: 100%; }
+  body { background: var(--paper); color: var(--ink); font: 16px/1.4 var(--body); display: flex; flex-direction: column; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--card); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-block: 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: var(--card); box-shadow: 0 1px 0 var(--line), 0 6px 14px -10px rgb(52 48 42 / .4); position: relative; z-index: 2; }
+  h1 { margin: 0; font: 500 20px/1.1 var(--display); flex: 1 1 auto; min-width: 0; }
+  h1 em { font-style: italic; font-weight: 400; color: var(--ink-soft); }
+  .switch { display: flex; gap: 0; }
+  .switch button { min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); background: var(--card); color: var(--ink); font: 16px var(--body); cursor: pointer; }
+  .switch button + button { border-left: 0; }
+  .switch button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
+  .switch button:focus-visible, .link:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  .meta { display: flex; align-items: center; gap: 14px; font: italic 15px var(--body); color: var(--ink-soft); }
+  .fps { font-style: normal; font-variant-numeric: tabular-nums; color: var(--ink); min-width: 9ch; }
+  .link { border: 0; background: none; padding: 0; min-height: 44px; font: italic 15px var(--body); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .look { margin: 0; flex-basis: 100%; font-size: 14px; color: var(--ink-soft); }
+  .stage { flex: 1; min-height: 0; position: relative; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--paper); }
+</style>
+
+<div class="bar">
+  <h1>Savannah, evening <em>your moment, two ways</em></h1>
+  <div class="switch" role="group" aria-label="How the moment is built">
+    <button type="button" id="v2d" aria-pressed="true">2D layers</button>
+    <button type="button" id="v3d" aria-pressed="false">3D pop-up</button>
+  </div>
+  <div class="meta"><span>Frame rate <b class="fps" id="fps" aria-live="off">–</b></span><button type="button" class="link" id="replay">Play again</button></div>
+  <p class="look" id="look"></p>
+</div>
+<div class="stage"><iframe id="view" title="The prototype" allow="autoplay"></iframe></div>
+
+<script>
+  // Only one prototype runs at a time, so the frame rate shown is that version's own.
+  const V = {
+    '2d': { src: 'savanna-2d.html', look: 'Your savannah moment in 2D: your sunset photo is the back wall, your words are printed on the ground. Scroll or swipe to walk sideways, drag the sun down for evening, drag any piece.' },
+    '3d': { src: '3d-savanna/index.html?in', look: 'The same moment as a 3D pop-up: the same photos, words, quote and tags standing up as card on hinges. Drag to look around, tap to fold it flat, Flip for the back. Needs WebGL: watch the frame rate on your phone.' },
+  };
+  const view = document.getElementById('view'), fps = document.getElementById('fps'), look = document.getElementById('look');
+  let cur = '2d', loop = 0;
+  function measure() {
+    cancelAnimationFrame(loop); fps.textContent = '–';
+    let w; try { w = view.contentWindow; w.requestAnimationFrame(() => {}); } catch { fps.textContent = 'n/a'; return; }
+    let n = 0, t0 = performance.now();
+    const tick = () => { n++; const t = performance.now(); if (t - t0 >= 1000) { fps.textContent = `${Math.round(n * 1000 / (t - t0))} fps`; n = 0; t0 = t; } loop = w.requestAnimationFrame(tick); };
+    loop = w.requestAnimationFrame(tick);
+  }
+  function show(k) {
+    cur = k; view.src = V[k].src; look.textContent = V[k].look;
+    document.getElementById('v2d').setAttribute('aria-pressed', String(k === '2d'));
+    document.getElementById('v3d').setAttribute('aria-pressed', String(k === '3d'));
+  }
+  view.addEventListener('load', measure);
+  document.getElementById('v2d').addEventListener('click', () => cur !== '2d' && show('2d'));
+  document.getElementById('v3d').addEventListener('click', () => cur !== '3d' && show('3d'));
+  document.getElementById('replay').addEventListener('click', () => show(cur));
+  show('2d');
+</script>

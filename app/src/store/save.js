@@ -39,19 +39,25 @@ import * as db from './db.js';
  * @param {string} [opts.newMomentId] the id for a new Moment, if one is needed
  * @returns {{saved: object, changes: {fragments: object[], moments: object[], deleteMomentIds: string[], replies: object[]}}}
  */
-export function planSave(fragment, { fragments, replies, moments }, { newMomentId = null } = {}) {
+export function planSave(fragment, { fragments, replies, moments }, { newMomentId = null, choice = null } = {}) {
   const others = fragments.filter((f) => f.id !== fragment.id);
   const records = new Map(moments.map((m) => [m.id, m]));
   const oldId = fragment.momentId || null;
   const oldHasOthers = !!oldId && others.some((f) => f.momentId === oldId);
   const changes = { fragments: [], moments: [], deleteMomentIds: [], replies: [] };
 
-  let target = chooseMomentFor(fragment, others, oldId);
+  // `choice` is the person's own pick on the capture form ("Change"): a Moment id, or 'new'.
+  // A Fragment whose Moment the person chose stays there when its place or time is edited later.
+  let target;
+  if (choice === 'new') target = newMomentId || newId();
+  else if (choice && (records.has(choice) || others.some((f) => f.momentId === choice))) target = choice;
+  else if (fragment.momentChosen && oldId) target = oldId;
+  else target = chooseMomentFor(fragment, others, oldId);
   if (!target) target = oldId && !oldHasOthers ? oldId : (newMomentId || newId());
   // Make sure the Moment has its record (a new Moment, or fragments from before version 2).
   if (!records.has(target)) changes.moments.push(makeMoment({ tripId: fragment.tripId, id: target }));
 
-  const saved = { ...fragment, momentId: target };
+  const saved = { ...fragment, momentId: target, ...(choice ? { momentChosen: true } : {}) };
   changes.fragments.push(saved);
 
   if (oldId && oldId !== target) {
@@ -81,13 +87,13 @@ export function planSave(fragment, { fragments, replies, moments }, { newMomentI
  * @param {object} [opts.store] storage (db.js); tests pass an in-memory one
  * @returns {Promise<object>} the Fragment as saved, with its momentId
  */
-export async function saveFragment(fragment, { newMomentId = null, store = db } = {}) {
+export async function saveFragment(fragment, { newMomentId = null, choice = null, store = db } = {}) {
   const [fragments, replies, moments] = await Promise.all([
     store.listFragments(fragment.tripId),
     store.listReplies(fragment.tripId),
     store.listMoments(fragment.tripId),
   ]);
-  const { saved, changes } = planSave(fragment, { fragments, replies, moments }, { newMomentId });
+  const { saved, changes } = planSave(fragment, { fragments, replies, moments }, { newMomentId, choice });
   await store.saveChanges(changes);
   return saved;
 }

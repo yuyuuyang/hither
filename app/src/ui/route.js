@@ -1,0 +1,365 @@
+// The home route (ticket 13): one trip as a painted winding route, each Moment a postcard pinned beside the path.
+// Scrolling travels stop to stop. Also "Record a moment" as a fan of five cards (ticket 14) and the landing of a
+// kept fragment on its postcard (ticket 15). Ported from docs/develop/prototypes/journal/.
+import { momentsFromFragments } from '../model/moments.js';
+import { formatInZone } from '../model/time.js';
+import { timeOfDay, localHour, placeLabel } from '../model/book.js';
+import { makeMoment } from '../model/records.js';
+import { landformFor } from '../model/landform.js';
+import * as db from '../store/db.js';
+import { assignMissingMoments } from '../store/save.js';
+import { h, setScreen, go, blobUrl, onLeave, announceLater } from './dom.js';
+import { takeFlash, takeKept, rememberReturn } from './capture.js';
+import { typeIcon } from './icons.js';
+import { playLanding } from './landing.js';
+import { moodFor, seedOf, svgUrl, landscapeSVG, smoothPath, routeStops, routeSVG, stopLand } from './paint.js';
+
+const tripHash = (trip) => `/trip/${encodeURIComponent(trip.id)}`;
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const no = (i) => `No. ${String(i + 1).padStart(2, '0')}`;
+const MW = 900, GAP = 520;
+const TILTS = [-3, 2.5, -2, 3, -1.5, 2, -2.5];
+const WIDTHS = [150, 180, 140, 165, 190, 150, 165];
+
+export const FAN = [
+  { type: 'image', name: 'A photo' }, { type: 'sound', name: 'A sound' }, { type: 'quote', name: 'Their words' },
+  { type: 'reflection', name: 'A thought' }, { type: 'sense', name: 'A sense' },
+];
+
+/** What the route shows for each Moment. */
+export function describeMoment(m, i) {
+  const tz = m.fragments[0].tzOffsetMinutes;
+  const tod = timeOfDay(localHour(m.start, tz));
+  const photo = m.fragments.find((f) => f.type === 'image' && f.file);
+  const words = m.fragments.find((f) => f.type === 'reflection' || f.type === 'quote');
+  return {
+    id: m.id, i, moment: m, place: placeLabel(m.place), tod, mood: moodFor(tod),
+    day: formatInZone(m.start, tz, { day: 'numeric', month: 'short' }), photo, words,
+  };
+}
+
+/** A fragment as its paper piece: photo print, quote slip, sense tag, ruled note or sound leaf. */
+export function pieceFor(f, { small = false } = {}) {
+  const cls = (k) => `piece piece-${k}${small ? ' piece-small' : ''}`;
+  if (f.type === 'image') return h('span', { class: cls('photo') }, f.file ? h('img', { src: blobUrl(f.file), alt: '' }) : null);
+  if (f.type === 'sound') {
+    const leaf = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    leaf.setAttribute('viewBox', '0 0 60 80'); leaf.setAttribute('aria-hidden', 'true');
+    leaf.innerHTML = '<path d="M30 2C55 22 56 52 30 78C4 52 5 22 30 2Z" fill="#6f8a5a"/><path d="M30 6V76M30 22l12-8M30 22l-12-8M30 34l15-8M30 34l-15-8M30 46l13-7M30 46l-13-7M30 58l9-6M30 58l-9-6" stroke="#eee6d3" stroke-width="1.3" fill="none"/>';
+    return h('span', { class: cls('leaf') }, leaf);
+  }
+  if (f.type === 'quote') return h('span', { class: cls('slip') }, `“${f.text}”`, f.speaker ? h('small', {}, `— ${f.speaker}`) : null);
+  if (f.type === 'sense') return h('span', { class: cls('tag') }, f.senseKind ? h('b', {}, f.senseKind) : null, ` ${f.text}`);
+  return h('span', { class: cls('note') }, f.text);
+}
+
+export async function renderRoute(root, trip) {
+  await assignMissingMoments(trip.id);
+  const moments = momentsFromFragments(await db.listFragments(trip.id));
+  const info = moments.map(describeMoment);
+  // each Moment's picture is a still of its own 3D scene, saved on its record; redone when its fragments change
+  const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
+  // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
+  info.forEach((m) => { m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|v6`; const rec = records.get(m.id); m.fresh = !!rec?.thumb && rec.thumbKey === m.key; m.still = rec?.thumb || null; });
+  const kept = takeKept();
+  const stops = routeStops(MW, info.length || 1, GAP), MH = stops[stops.length - 1][1] + 360;
+  const days = [...new Set(info.map((m) => m.day))];
+  const subtitle = info.length ? `${info.length} ${info.length === 1 ? 'moment' : 'moments'}, ${days.length} ${days.length === 1 ? 'day' : 'days'}` : 'no moments yet';
+  const d = smoothPath(stops);
+
+  // the sheet: painted ground, the route (dashed ahead, solid where walked), a dot per stop, the walker
+  const sheet = h('div', { class: 'route-sheet', style: `width:${MW}px;height:${MH}px` });
+  sheet.innerHTML = routeSVG(MW, MH, stops, info.length ? info : [{ mood: 'calm', day: '' }], { title: trip.name, subtitle }) +
+    `<svg class="route-lines" width="${MW}" height="${MH}" aria-hidden="true"><path class="rt-all" d="${d}" fill="none" stroke="#9f9078" stroke-width="3" stroke-dasharray="4 10" stroke-linecap="round"/><path class="rt-done" d="${d}" fill="none" stroke="#3a2a1f" stroke-width="3.2" stroke-linecap="round"/>${stops.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#3a2a1f"/>`).join('')}<circle class="rt-walker" r="9" fill="#6b3550" stroke="#f8f1e2" stroke-width="3"/></svg>`;
+  const lines = sheet.querySelector('.route-lines');
+  // the land around each stop, cut from the Moment's own scene picture once it has one, in the shape of its land
+  const lands = info.map((m, i) => {
+    const L = stopLand(stops[i], MW, seedOf(m.id) + 3, landformFor(m.moment));
+    const inner = h('span', { class: 'land-cut', style: `clip-path:${L.clip};-webkit-clip-path:${L.clip};${m.still ? `background-image:url('${blobUrl(m.still)}')` : ''}` });
+    const el = h('span', { class: 'stop-land', 'data-form': landformFor(m.moment), 'aria-hidden': 'true', style: `left:${L.left}px;top:${L.top}px;width:${L.width}px;height:${L.height}px`, hidden: m.still ? null : true }, inner);
+    sheet.insertBefore(el, lines);
+    return el;
+  });
+
+  const pins = info.map((m, i) => {
+    const [x, y] = stops[i], side = x > MW / 2 ? -1 : 1, ox = x + side * 30, oy = y - 34;
+    const w = WIDTHS[i % WIDTHS.length];
+    const thread = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    Object.entries({ x1: x, y1: y, x2: ox, y2: oy, stroke: '#7a705f', 'stroke-width': 1.4 }).forEach(([k, v]) => thread.setAttribute(k, v));
+    lines.prepend(thread);
+    const art = m.still ? `url('${blobUrl(m.still)}')` : m.photo ? `url('${blobUrl(m.photo.file)}')` : svgUrl(landscapeSVG(seedOf(m.id), m.mood));
+    m.art = art;
+    const extras = m.moment.fragments.filter((f) => f !== m.photo).slice(-4);
+    const face = h('span', { class: 'face' },
+      h('span', { class: 'art', style: `background-image:${art}` }),
+      h('span', { class: 'cap' }, m.place),
+      extras.map((f, k) => { const p = pieceFor(f, { small: true }); p.style.setProperty('--k', k); p.classList.add('kept'); return p; }));
+    const pin = h('button', {
+      type: 'button', class: `pin${m.still ? ' has-still' : ''}`, 'data-id': m.id,
+      style: `left:${ox}px;top:${oy}px;width:${w}px;--r:${TILTS[i % TILTS.length]}deg`,
+      'aria-label': `${no(i)}, ${m.place}, ${m.day}, ${m.tod}. ${m.moment.fragments.length} ${m.moment.fragments.length === 1 ? 'fragment' : 'fragments'}`,
+      onclick: () => lift(trip, m, pin),
+    }, h('span', { class: 'no' }, no(i)), face);
+    sheet.append(pin);
+    return pin;
+  });
+  if (!info.length) {
+    const [x, y] = stops[0];
+    sheet.append(h('p', { class: 'route-empty', style: `left:${x}px;top:${y - 40}px` }, 'Your first moment goes here'));
+  }
+
+  const rail = h('nav', { class: 'route-rail', 'aria-label': 'Days' },
+    days.map((day) => h('button', { type: 'button', 'data-day': day, 'aria-label': `Go to ${day}`, onclick: () => travelTo(info.findIndex((m) => m.day === day)) }, (day.match(/\d+/) || [day])[0])));
+  const where = h('p', { class: 'route-where', 'aria-live': 'off' });
+  const flash = h('p', { class: 'flash route-flash', role: 'status' });
+  const record = h('button', { type: 'button', class: 'pop pop-dark route-record', 'data-shape': 'stamp', id: 'record', 'aria-expanded': 'false' }, info.length ? 'Record a moment' : 'Record your first moment');
+  const stage = h('div', { class: 'route-stage' }, sheet, airLayer(), h('div', { class: 'route-dof route-dof-top' }), h('div', { class: 'route-dof route-dof-bottom' }), h('div', { class: 'route-grain' }));
+  const spacer = h('div', { class: 'route-spacer' });
+
+  setScreen(root, h('main', { class: 'route' },
+    h('header', { class: 'route-top' },
+      h('a', { class: 'route-trips', href: '#/' }, 'Trips'),
+      h('h1', { class: 'route-title' }, trip.name),
+    ),
+    stage, spacer, info.length > 1 ? rail : null, info.length ? where : null, flash, record,
+  ), trip.name);
+  announceLater(flash, takeFlash());
+  const month = info.length ? formatInZone(info[0].moment.start, info[0].moment.fragments[0].tzOffsetMinutes, { month: 'long' }) : '';
+  const landing = kept ? null : playLanding(trip, info.map((m) => ({ art: m.art, place: m.place })), subtitle, info[0]?.mood, month);
+  onLeave(() => landing?.finish());
+  const stills = makeStills(trip, info.filter((m) => !m.fresh), pins, info, lands, sheet);
+  onLeave(() => stills.stop());
+  record.addEventListener('click', () => (fan ? closeFan() : openFan(trip, record)));
+  onLeave(() => { closeFan(); dropLift(); closeScene(); });
+
+  // ---- travelling: scroll moves the view along the route, easing between stops ----
+  const all = lines.querySelector('.rt-all'), done = lines.querySelector('.rt-done'), walker = lines.querySelector('.rt-walker');
+  const L = all.getTotalLength() || 1;
+  const at = stops.map(([sx, sy]) => { let best = 0, bd = Infinity; for (let s = 0; s <= L; s += L / 600) { const q = all.getPointAtLength(s), dd = (q.x - sx) ** 2 + (q.y - sy) ** 2; if (dd < bd) { bd = dd; best = s; } } return best; });
+  const n = stops.length, stepPx = Math.round(Math.max(innerHeight, screen.height || 0) * 0.85);
+  spacer.style.height = `${(n - 1) * stepPx + innerHeight}px`;
+  done.style.strokeDasharray = `${L}`;
+  const cur = { x: stops[0][0], y: stops[0][1], z: 1 };
+  let last = -1, loop = 0, alive = true;
+  const maxScroll = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
+  function travelTo(i, instant = false) { if (i < 0) return; scrollTo({ top: n > 1 ? (i / (n - 1)) * maxScroll() : 0, behavior: instant || reduced() ? 'auto' : 'smooth' }); }
+  function frame(snap = false) {
+    const prog = Math.min(1, Math.max(0, scrollY / maxScroll())) * (n - 1);
+    const i0 = Math.floor(prog), i1 = Math.min(n - 1, i0 + 1), f = prog - i0, ease = f < 0.5 ? 4 * f * f * f : 1 - Math.pow(-2 * f + 2, 3) / 2;
+    const len = at[i0] + (at[i1] - at[i0]) * ease, pt = all.getPointAtLength(len), near = Math.round(prog);
+    const zoom = 1.05 - Math.sin(f * Math.PI) * 0.35, k = snap || reduced() ? 1 : 0.16;
+    cur.x += (pt.x - cur.x) * k; cur.y += (pt.y - cur.y) * k; cur.z += (zoom - cur.z) * (snap || reduced() ? 1 : 0.12);
+    const vw = innerWidth, vh = document.documentElement.clientHeight || innerHeight, base = Math.min(vw / 620, vh / 760);
+    const zz = Math.max(base * cur.z, vw / MW, vh / MH);
+    const tx = Math.min(0, Math.max(vw - MW * zz, vw / 2 - cur.x * zz)), ty = Math.min(0, Math.max(vh - MH * zz, vh * 0.52 - cur.y * zz));
+    sheet.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${zz.toFixed(4)})`;
+    done.style.strokeDashoffset = `${(L - len).toFixed(1)}`;
+    walker.setAttribute('cx', pt.x.toFixed(1)); walker.setAttribute('cy', pt.y.toFixed(1));
+    if (near !== last && info[near]) {
+      last = near; const m = info[near];
+      pins.forEach((p, j) => p.classList.toggle('here', j === near));
+      where.replaceChildren(h('b', {}, String(near + 1).padStart(2, '0')), ` ${m.place} · ${m.day}, ${m.tod}`);
+      rail.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.day === m.day));
+    }
+  }
+  const tick = () => { if (!alive) return; frame(); loop = requestAnimationFrame(tick); };
+  onLeave(() => { alive = false; cancelAnimationFrame(loop); });
+
+  // open at the kept fragment's moment, else where the person was, else the latest moment
+  const target = kept ? info.findIndex((m) => m.id === kept.momentId) : -1;
+  const startAt = target >= 0 ? target : (renderRoute.lastAt?.[trip.id] ?? info.length - 1);
+  requestAnimationFrame(() => {
+    travelTo(Math.max(0, startAt), true);
+    frame(true); loop = requestAnimationFrame(tick);
+    if (target >= 0) landKept(kept, info[target], pins[target]);
+  });
+  const remember = () => { (renderRoute.lastAt ||= {})[trip.id] = Math.round(Math.min(1, scrollY / maxScroll()) * (n - 1)); };
+  addEventListener('scroll', remember, { passive: true });
+  onLeave(() => removeEventListener('scroll', remember));
+
+  // ---- a kept fragment lands on its postcard (ticket 15) ----
+  function landKept(k, m, pin) {
+    const f = m.moment.fragments.find((x) => x.id === k.fragmentId);
+    const msg = k.isNew ? `Kept. Starts ${no(m.i)}, a new moment` : `Kept. Joins ${no(m.i)}, ${m.place}`;
+    const face = pin.querySelector('.face');
+    const existing = face.querySelector(`.kept[data-fid="${CSS.escape(k.fragmentId)}"]`) || [...face.querySelectorAll('.kept')].pop();
+    const land = () => {
+      if (existing) { existing.classList.add('reading'); setTimeout(() => existing.classList.remove('reading'), 900); }
+      if (!reduced()) pin.animate([{ translate: '0 0', scale: 1 }, { translate: '0 5px', scale: 0.97, offset: 0.35 }, { translate: '0 -3px', offset: 0.7 }, { translate: '0 0', scale: 1 }], { duration: 420, easing: 'ease-out' });
+      announceLater(flash, msg, 50);
+    };
+    if (!f || f === m.photo || reduced() || !existing) { land(); return; }
+    existing.style.visibility = 'hidden';
+    const fly = pieceFor(f); fly.classList.add('piece-flying'); fly.setAttribute('aria-hidden', 'true');
+    document.body.append(fly);
+    requestAnimationFrame(() => {
+      const a = fly.getBoundingClientRect(), b = existing.getBoundingClientRect();
+      const x0 = innerWidth / 2 - a.width / 2, y0 = innerHeight * 0.6 - a.height / 2;
+      fly.style.left = `${x0}px`; fly.style.top = `${y0}px`;
+      const dx = b.left + b.width / 2 - (x0 + a.width / 2), dy = b.top + b.height / 2 - (y0 + a.height / 2), s1 = Math.max(0.15, b.width / a.width);
+      fly.animate([
+        { transform: 'translate(0,0) rotate(-3deg) scale(1)', opacity: 0 },
+        { transform: 'translate(0,-10px) rotate(-3deg) scale(1)', opacity: 1, offset: 0.2 },
+        { transform: `translate(${dx * 0.55}px, ${dy * 0.55 - 70}px) rotate(8deg) scale(${(1 + s1) / 2})`, offset: 0.62 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(4deg) scale(${s1})`, opacity: 1 },
+      ], { duration: 1000, delay: 150, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'both' }).onfinish = () => { fly.remove(); existing.style.visibility = ''; land(); };
+    });
+  }
+  pins.forEach((p, i) => p.querySelectorAll('.kept').forEach((el, k) => { const f = info[i].moment.fragments.filter((x) => x !== info[i].photo).slice(-4)[k]; if (f) el.dataset.fid = f.id; }));
+}
+
+// ---- lift a postcard forward ----
+let lifted = null;
+function lift(trip, m, from) {
+  dropLift();
+  const veil = h('div', { class: 'route-veil' });
+  const art = from.querySelector('.art').style.backgroundImage;
+  const words = m.words ? (m.words.type === 'quote' ? `“${m.words.text}”` : m.words.text) : '';
+  const card = h('div', { class: 'route-lift', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lift-title' },
+    h('div', { class: 'face' },
+      h('div', { class: 'art', style: `background-image:${art}` }),
+      h('div', { class: 'body' },
+        h('span', { class: 'label' }, `${no(m.i)} · ${m.day} · ${m.tod}`),
+        h('h2', { id: 'lift-title' }, m.place),
+        words ? h('p', {}, words.length > 140 ? `${words.slice(0, 140)}…` : words) : null,
+        h('div', { class: 'acts' },
+          h('button', { type: 'button', class: 'link', onclick: dropLift }, 'Back to all'),
+          h('button', { type: 'button', class: 'pop pop-green', 'data-shape': 'envelope', id: 'open-memory', onclick: () => { const pin = lifted?.from; dropLift(); openScene(trip, m, pin); } }, 'Open memory'),
+        ),
+      ),
+    ));
+  document.body.append(veil, card);
+  requestAnimationFrame(() => veil.classList.add('on'));
+  if (!reduced()) {
+    const a = from.getBoundingClientRect(), b = card.getBoundingClientRect();
+    card.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width})`, opacity: 0.9 }, { transform: 'none', opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  }
+  from.style.visibility = 'hidden';
+  const key = (e) => { if (e.key === 'Escape') dropLift(); };
+  veil.addEventListener('click', dropLift); addEventListener('keydown', key);
+  lifted = { veil, card, from, key };
+  card.querySelector('#open-memory').focus();
+}
+function dropLift() {
+  if (!lifted) return;
+  const { veil, card, from, key } = lifted; lifted = null;
+  removeEventListener('keydown', key); from.style.visibility = '';
+  veil.remove(); card.remove(); from.focus({ preventScroll: true });
+}
+
+// ---- "Record a moment": five cards fan out (ticket 14) ----
+let fan = null;
+function openFan(trip, button) {
+  button.setAttribute('aria-expanded', 'true'); button.classList.add('open'); button.textContent = 'Close';
+  const veil = h('div', { class: 'fan-veil' });
+  document.body.append(veil); requestAnimationFrame(() => veil.classList.add('on'));
+  const cards = FAN.map((t, i) => {
+    const c = h('button', { type: 'button', class: 'fan-card', id: `fan-${t.type}`, 'aria-label': `Record ${t.name.toLowerCase()}`,
+      onclick: () => { rememberReturn(trip.id, tripHash(trip)); closeFan(); go(`${tripHash(trip)}/capture/${t.type}`); } },
+    typeIcon(t.type), h('span', {}, t.name));
+    document.body.append(c);
+    const n = FAN.length, j = i - (n - 1) / 2, step = Math.min(78, (innerWidth - 96) / (n - 1)), x = j * step, y = 150 - j * j * 12;
+    c.animate([{ transform: 'translate(0, 40px) rotate(0deg) scale(.6)', opacity: 0 }, { transform: `translate(${x.toFixed(1)}px, ${(-y).toFixed(1)}px) rotate(${j * 7}deg)`, opacity: 1 }],
+      { duration: reduced() ? 1 : 420, delay: reduced() ? 0 : i * 45, easing: 'cubic-bezier(.34,1.3,.5,1)', fill: 'forwards' });
+    return c;
+  });
+  const key = (e) => { if (e.key === 'Escape') { closeFan(); button.focus(); } };
+  veil.addEventListener('click', () => closeFan()); addEventListener('keydown', key);
+  fan = { veil, cards, button, key };
+  cards[3].focus();
+}
+function closeFan() {
+  if (!fan) return;
+  const { veil, cards, button, key } = fan; fan = null;
+  removeEventListener('keydown', key);
+  button.setAttribute('aria-expanded', 'false'); button.classList.remove('open'); button.textContent = 'Record a moment';
+  cards.forEach((c, i) => { const a = c.animate([{ opacity: 1 }, { transform: 'translate(0, 40px) scale(.6)', opacity: 0 }], { duration: reduced() ? 1 : 240, delay: reduced() ? 0 : (cards.length - i) * 25, easing: 'ease-in', fill: 'forwards' }); a.onfinish = () => c.remove(); });
+  veil.classList.remove('on'); setTimeout(() => veil.remove(), 300);
+}
+
+// ---- open a Moment's 3D scene (ticket 17) ----
+// The scene is its own page (scene.html) in a frame over the route, so the 3D world and everything it listens to
+// is gone when it closes. Without WebGL, the Moment's page opens instead (spec R30).
+const hasWebGL = () => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } };
+let sceneFrame = null;
+export function openScene(trip, m, from) {
+  if (!hasWebGL()) { go(`${tripHash(trip)}/page/${encodeURIComponent(m.id)}`); return; }
+  closeScene();
+  const frame = h('iframe', { class: 'scene-frame', title: `${no(m.i)}, ${m.place}`, src: `scene.html?trip=${encodeURIComponent(trip.id)}&moment=${encodeURIComponent(m.id)}`, allow: 'autoplay' });
+  const shade = h('div', { class: 'scene-shade' });
+  document.body.append(shade, frame);
+  document.documentElement.style.overflow = 'hidden';
+  const r = from?.getBoundingClientRect();
+  if (r && !reduced()) {
+    // the postcard opens out to fill the screen
+    shade.animate([{ clipPath: `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px)` }, { clipPath: 'inset(0 0 0 0)' }], { duration: 700, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
+    frame.animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], { duration: 1100, fill: 'forwards' });
+  }
+  const onMessage = (e) => { if (e.origin === location.origin && e.data?.hither === 'close-scene') closeScene(); };
+  addEventListener('message', onMessage);
+  sceneFrame = { frame, shade, from, onMessage };
+  frame.addEventListener('load', () => frame.focus());
+}
+export function closeScene() {
+  if (!sceneFrame) return;
+  const { frame, shade, from, onMessage } = sceneFrame; sceneFrame = null;
+  removeEventListener('message', onMessage);
+  document.documentElement.style.overflow = '';
+  const done = () => { frame.remove(); shade.remove(); from?.focus({ preventScroll: true }); };
+  if (reduced()) return done();
+  const a = frame.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }); shade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' }); a.onfinish = done;
+}
+
+// ---- the living air over the route, as in the scene: a small flock now and then, a few drifting specks ----
+// Each bird and speck moves on its own layer (transform only), so the painted sheet is never redrawn.
+function airLayer() {
+  const air = h('div', { class: 'route-air', 'aria-hidden': 'true' });
+  for (let i = 0; i < 4; i++) {
+    const bird = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    bird.setAttribute('viewBox', '0 0 20 8'); bird.setAttribute('class', 'route-bird');
+    bird.innerHTML = '<path d="M1,6 Q5,0 10,5 Q15,0 19,6" fill="none" stroke="#4a4038" stroke-width="1.4" stroke-linecap="round"/>';
+    bird.style.cssText = `--y:${12 + i * 4 + (i % 2) * 3}vh;--d:${-i * 0.9}s;--s:${0.8 + (i % 3) * 0.2}`;
+    air.append(bird);
+  }
+  for (let i = 0; i < 14; i++) air.append(h('i', { class: 'route-mote', style: `left:${(i * 37) % 100}%;top:${(i * 53) % 100}%;--d:${-i * 1.7}s;--x:${(i % 2 ? 1 : -1) * (20 + (i * 7) % 30)}px` }));
+  return air;
+}
+
+// ---- each Moment's picture: a still of its 3D scene (made one at a time while the route is idle) ----
+function makeStills(trip, todo, pins, info, lands, sheet) {
+  let frame = null, stopped = false, timer = 0;
+  const onMessage = async (e) => {
+    if (e.origin !== location.origin || e.data?.hither !== 'snapshot' || !(e.data.blob instanceof Blob)) return;
+    const { moment: id, key, blob } = e.data;
+    frame?.remove(); frame = null;
+    try {
+      const rec = (await db.getMoment(id)) || makeMoment({ tripId: trip.id, id });
+      await db.putMoment({ ...rec, thumb: blob, thumbKey: key });
+      const i = info.findIndex((m) => m.id === id), art = pins[i]?.querySelector('.art');
+      if (art) {
+        const url = URL.createObjectURL(blob), fresh = h('span', { class: 'art art-still', style: `background-image:url('${url}')` });
+        art.after(fresh); fresh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced() ? 1 : 900, fill: 'forwards' }).onfinish = () => { art.remove(); };
+        info[i].art = `url('${url}')`;
+        pins[i].classList.add('has-still');
+        // the drawn hills around the stop give way to a piece of the scene itself
+        const land = lands[i], cut = land?.querySelector('.land-cut');
+        if (cut) { cut.style.backgroundImage = `url('${url}')`; land.hidden = false; land.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced() ? 1 : 900 }); }
+        const drawn = sheet.querySelector(`.stop-hills[data-stop="${i}"]`); if (drawn) drawn.style.display = 'none';
+      }
+    } catch (err) { console.error(err); }
+    next();
+  };
+  function next() {
+    if (stopped || !todo.length) return;
+    const m = todo.shift();
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
+    timer = idle(() => {
+      if (stopped) return;
+      const mine = h('iframe', { class: 'still-maker', 'aria-hidden': 'true', tabindex: '-1', src: `scene.html?snapshot&trip=${encodeURIComponent(trip.id)}&moment=${encodeURIComponent(m.id)}` });
+      frame = mine; document.body.append(mine);
+      setTimeout(() => { if (frame === mine && !stopped) { mine.remove(); frame = null; next(); } }, 20000);   // give up on one that never answers
+    });
+  }
+  if (todo.length && hasWebGL()) { addEventListener('message', onMessage); setTimeout(next, 2500); }
+  return { stop() { stopped = true; frame?.remove(); (window.cancelIdleCallback || clearTimeout)(timer); removeEventListener('message', onMessage); } };
+}
