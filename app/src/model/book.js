@@ -273,3 +273,14 @@ export function placeLabel(place) {
   if (hasCoords(place)) return `Map point ${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}`;
   return 'Place not named';
 }
+
+/**
+ * A Moment's name on the route, the postcards and the scenes: the place name the person gave, else the time of day
+ * ("An evening stop"). Coordinates are never shown, and the location is never sent anywhere to look up a name.
+ */
+export function momentName(moment) {
+  const named = moment.fragments.map((f) => (f.place?.name || '').trim()).find(Boolean) || (moment.place?.name || '').trim();
+  if (named) return named;
+  const tz = moment.fragments[0]?.tzOffsetMinutes, tod = timeOfDay(localHour(moment.start, tz));
+  return `${tod === 'afternoon' || tod === 'evening' ? 'An' : 'A'} ${tod} stop`;
+}

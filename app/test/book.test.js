@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  projectPoints, groupPlaces, layoutMap, routePath, coverColours, BOOKCLOTHS, timeOfDay, localHour, placeLabel, spreadPoints,
+  momentName, projectPoints, groupPlaces, layoutMap, routePath, coverColours, BOOKCLOTHS, timeOfDay, localHour, placeLabel, spreadPoints,
   REPEAT_PLACE_METRES,
 } from '../src/model/book.js';
 
@@ -196,4 +196,11 @@ test('layout: with minGap, every place on a crowded demo map keeps a whole tap t
   assert.ok(minDistance(map.places) >= 48 - 1e-6, String(minDistance(map.places)));
   const pinXY = new Set(map.places.map((p) => `${p.x},${p.y}`));
   for (const r of map.route) assert.ok(pinXY.has(`${r.x},${r.y}`), 'each route point is a pin');
+});
+
+test('momentName: the name given, else the time of day, never coordinates', () => {
+  const m = (name, iso) => ({ start: iso, place: { name: '', lat: 1, lng: 2 }, fragments: [{ place: { name, lat: 1, lng: 2 }, tzOffsetMinutes: 0 }] });
+  assert.equal(momentName(m('Gion corner', '2026-04-03T18:00:00Z')), 'Gion corner');
+  assert.equal(momentName(m('', '2026-04-03T18:00:00Z')), 'An evening stop');
+  assert.equal(momentName(m('', '2026-04-03T08:00:00Z')), 'A morning stop');
 });

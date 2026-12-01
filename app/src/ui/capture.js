@@ -3,7 +3,7 @@
 // Also the "Change place or time" screen for a saved Fragment.
 import { makeFragment, SENSE_KINDS } from '../model/records.js';
 import { MOMENT_DISTANCE_METRES, distanceMetres, chooseMomentFor, momentsFromFragments } from '../model/moments.js';
-import { placeLabel } from '../model/book.js';
+import { placeLabel, momentName } from '../model/book.js';
 import { phoneOffsetMinutes, toLocalInputValue, fromLocalInputValue, normaliseTime, lastKnownZone, zoneLabel, shortWhen } from '../model/time.js';
 import * as db from '../store/db.js';
 import { saveFragment } from '../store/save.js';
@@ -211,7 +211,7 @@ async function buildCapture(trip, type, { overlay, close, collect = (fn) => fn()
 // The app's guess (same place within about an hour) is chosen; Change offers the latest moments or a new one.
 function joinsLine(trip, tripFragments, where, sealedIds = new Set()) {
   const moments = momentsFromFragments(tripFragments);
-  const label = (m) => `No. ${String(moments.indexOf(m) + 1).padStart(2, '0')}, ${placeLabel(m.place)}`;
+  const label = (m) => `No. ${String(moments.indexOf(m) + 1).padStart(2, '0')}, ${momentName(m)}`;
   let picked = null; // null: the app's guess
   const text = h('span', { class: 'joins-text', 'aria-live': 'polite' });
   const toggle = h('button', { type: 'button', class: 'link joins-change', 'aria-expanded': 'false', 'aria-controls': 'joins-pick', 'aria-label': 'Change which moment this joins' }, 'Change');
@@ -643,9 +643,13 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
     if (state.lat != null) placeStatus.textContent = `Map point: ${state.lat.toFixed(4)}, ${state.lng.toFixed(4)}`;
   }
 
+  // a place with no name: opening the line goes straight to typing one
+  details.addEventListener('toggle', () => { if (details.open && !name.value.trim()) setTimeout(() => name.focus(), 60); });
+
   function refreshSummary() {
     for (const fn of changed) fn();
-    summaryPlace.textContent = name.value.trim() || (state.pending ? 'Finding where you are' : state.lat != null ? 'Map point' : 'No place yet');
+    summaryPlace.textContent = name.value.trim() || (state.pending ? 'Finding where you are' : 'Name this place');
+    summaryPlace.classList.toggle('pt-unnamed', !name.value.trim() && !state.pending);
     const when = shortWhen(time.value, toLocalInputValue(new Date().toISOString(), state.tz));
     // today reads as the weekday and the time, as on the prototype's stamp ("Tuesday, 10:11 am")
     const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(time.value || '');

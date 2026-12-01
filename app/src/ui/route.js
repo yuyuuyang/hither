@@ -3,7 +3,7 @@
 // kept fragment on its postcard (ticket 15). Ported from docs/develop/prototypes/journal/.
 import { momentsFromFragments } from '../model/moments.js';
 import { formatInZone } from '../model/time.js';
-import { timeOfDay, localHour, placeLabel } from '../model/book.js';
+import { timeOfDay, localHour, momentName } from '../model/book.js';
 import { makeMoment } from '../model/records.js';
 import { landformFor } from '../model/landform.js';
 import { moodOfMoment, photoDescriptions, readOf } from '../model/look.js';
@@ -37,7 +37,7 @@ export function describeMoment(m, i) {
   const photo = m.fragments.find((f) => f.type === 'image' && f.file);
   const words = m.fragments.find((f) => f.type === 'reflection' || f.type === 'quote');
   return {
-    id: m.id, i, moment: m, place: placeLabel(m.place), tod, mood: moodOfMoment(m, tod),
+    id: m.id, i, moment: m, place: momentName(m), named: m.fragments.some((f) => (f.place?.name || '').trim()), tod, mood: moodOfMoment(m, tod),
     day: formatInZone(m.start, tz, { day: 'numeric', month: 'short' }), photo, words,
   };
 }
@@ -67,7 +67,7 @@ export async function renderRoute(root, trip) {
   const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
   // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
   info.forEach((m) => {
-    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => x.version || 1).join("")}${customPieces() ? "|custom" : ""}|v8`;
+    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => x.version || 1).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v8`;
     const rec = records.get(m.id);
     m.sealed = !!rec?.sealedAt;                       // open while the person is still there (ADR-0007)
     m.reveal = m.sealed && rec.revealed === false;    // sealed, not yet shown becoming its postcard
@@ -240,11 +240,20 @@ function lift(trip, m, from) {
   const words = m.words ? (m.words.type === 'quote' ? `“${m.words.text}”` : m.words.text) : '';
   const card = h('div', { class: 'route-lift', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lift-title' },
     h('div', { class: 'face' },
-      h('div', { class: 'art', style: `background-image:${art}` }),
+      m.open ? h('div', { class: 'art art-open' }, h('span', { class: 'pencil-place' }, m.place), h('span', { class: 'pencil-since' }, 'still here')) : h('div', { class: 'art', style: `background-image:${art}` }),
       h('div', { class: 'body' },
         h('span', { class: 'label' }, `${no(m.i)} · ${m.day} · ${m.tod}`),
         h('h2', { id: 'lift-title' }, m.place),
         words ? h('p', {}, words.length > 140 ? `${words.slice(0, 140)}…` : words) : null,
+        m.named ? null : h('form', { class: 'lift-name', onsubmit: async (e) => {
+          e.preventDefault();
+          const v = e.target.querySelector('input').value.trim(); if (!v) return;
+          for (const f of m.moment.fragments) { const fresh = await db.getFragment(f.id); if (fresh) await db.putFragment({ ...fresh, place: { ...fresh.place, name: v } }); }
+          dropLift(); dispatchEvent(new HashChangeEvent('hashchange'));
+        } },
+          h('label', { for: 'lift-name-input', class: 'visually-hidden' }, 'Name this place'),
+          h('input', { id: 'lift-name-input', type: 'text', maxlength: '80', autocomplete: 'off', placeholder: 'Name this place' }),
+          h('button', { type: 'submit', class: 'link' }, 'Save')),
         m.open ? h('p', { class: 'lift-open' }, m.sealed ? 'Its postcard is being made.' : `Still here since ${m.since}. This postcard is made when you move on.`) : null,
         h('div', { class: 'acts' },
           h('button', { type: 'button', class: 'link', onclick: dropLift }, 'Back to all'),

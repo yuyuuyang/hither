@@ -15,7 +15,7 @@ import { FeltPianoPlayer } from '../lib/papercraft/paper-music.js';
 import { createLife } from '../lib/papercraft/paper-life.js';
 import { momentsFromFragments } from '../model/moments.js';
 import { formatInZone } from '../model/time.js';
-import { timeOfDay, localHour, placeLabel } from '../model/book.js';
+import { timeOfDay, localHour, momentName } from '../model/book.js';
 import { makeReply } from '../model/records.js';
 import { landformFor } from '../model/landform.js';
 import { moodOfMoment, photoDescriptions, readOf } from '../model/look.js';
@@ -60,7 +60,7 @@ const P = (() => {
 })();
 const form = landformFor(M);   // the shape of the land: mountains, hills, plain, water or town, or indoors (a room)
 const INDOOR = form === 'indoors', BEACH = form === 'beach', CITY = form === 'city';
-const place = placeLabel(M.place), day = formatInZone(M.start, tz, { day: 'numeric', month: 'short' });
+const place = momentName(M), day = formatInZone(M.start, tz, { day: 'numeric', month: 'short' });
 const no = `No. ${String(index + 1).padStart(2, '0')}`;
 const byType = (t) => M.fragments.filter((f) => f.type === t);
 const words = byType('reflection'), quotes = byType('quote'), senses = byType('sense'), sounds = byType('sound');
@@ -395,7 +395,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => x.version || 1).join("")}${customPieces() ? "|custom" : ""}|v8`;   // v3: the land has a shape (landform.js)
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => x.version || 1).join("")}${customPieces() ? "|custom" : ""}|${place}|v8`;   // v3: the land has a shape (landform.js)
   setTimeout(() => H.renderer.domElement.toBlob((blob) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob }, location.origin), 'image/jpeg', 0.86), 2300);   // the pieces have risen by then
 }
 let folding = false;

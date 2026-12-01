@@ -899,3 +899,12 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .trip-list a em { font-style: italic; color: #5f5040; font-size: .7em; }
 .trip-list a:hover, .trip-list a:focus-visible { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .capture-page .capture-sheet > .field { font: italic 24px var(--serif) !important; }
+/* naming a place */
+.capture-sheet .pt-place.pt-unnamed { color: #26406e; text-decoration: underline; text-underline-offset: 3px; }
+.route-lift .lift-name { display: flex; gap: 10px; align-items: center; }
+.route-lift .lift-name input { flex: 1; min-width: 0; border: 0; border-bottom: 1px solid #cfc2a6; background: none; font: italic 18px var(--serif); color: #3a2a1f; padding: 4px 2px; min-height: 40px; }
+.route-lift .lift-name input:focus-visible { outline: none; border-bottom-color: #3f5a3a; box-shadow: 0 1px 0 #3f5a3a; }
+.route-lift .lift-name .link { min-height: 40px; }
+.route-lift .art-open { display: grid; place-content: center; gap: 6px; text-align: center; aspect-ratio: 4/3; background: repeating-linear-gradient(transparent 0 23px, rgb(160 140 110 / .18) 23px 24px), #f8f3e8; box-shadow: inset 0 0 0 1px rgb(160 140 110 / .25); }
+.route-lift .art-open .pencil-place { font: italic 400 30px/1.1 var(--display); color: #6a5c4c; }
+.route-lift .art-open .pencil-since { font: italic 15px var(--serif); color: #8a7c6a; }
