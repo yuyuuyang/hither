@@ -908,3 +908,21 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .route-lift .art-open { display: grid; place-content: center; gap: 6px; text-align: center; aspect-ratio: 4/3; background: repeating-linear-gradient(transparent 0 23px, rgb(160 140 110 / .18) 23px 24px), #f8f3e8; box-shadow: inset 0 0 0 1px rgb(160 140 110 / .25); }
 .route-lift .art-open .pencil-place { font: italic 400 30px/1.1 var(--display); color: #6a5c4c; }
 .route-lift .art-open .pencil-since { font: italic 15px var(--serif); color: #8a7c6a; }
+/* the trips as small fanned stacks of their postcards */
+.trip-stacks { list-style: none; margin: 14px 0 6px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 18px; width: min(92vw, 520px); }
+.trip-stacks li { display: grid; gap: 4px; justify-items: center; }
+.trip-open { display: grid; gap: 12px; justify-items: center; text-decoration: none; color: #2b211a; padding: 8px; }
+.trip-open:focus-visible { outline: 2px solid #26406e; outline-offset: 4px; }
+.stack { position: relative; width: 132px; aspect-ratio: 4 / 3; display: block; }
+.stack-card { position: absolute; inset: 0; background: #fbf7ef center / cover; border: 4px solid #fbf7ef; transform: rotate(calc((var(--k) - (var(--n) - 1) / 2) * 7deg)) translate(calc((var(--k) - (var(--n) - 1) / 2) * 7px), 0);
+  box-shadow: -1px -1px 0 rgb(255 250 240 / .9), 0 1px 1px rgb(52 48 42 / .2), 4px 12px 18px -8px rgb(52 48 42 / .42); transition: transform .35s cubic-bezier(.2,.7,.2,1); }
+.trip-open:hover .stack-card, .trip-open:focus-visible .stack-card { transform: rotate(calc((var(--k) - (var(--n) - 1) / 2) * 11deg)) translate(calc((var(--k) - (var(--n) - 1) / 2) * 14px), -4px); }
+.trip-name { font: 400 24px/1.1 var(--display); text-align: center; }
+.trip-name em { font-style: italic; color: #5f5040; font-size: .78em; display: block; }
+.trip-remove { font: italic 15px var(--serif); color: #8a2f2a !important; min-height: 40px; }
+.start-actions { display: grid; gap: 6px; justify-items: center; }
+.trips-edit { font: italic 16px var(--serif); min-height: 44px; }
+.remove-what { margin: 0; font: italic 18px/1.45 var(--serif); color: #3a2a1f; }
+.start-title:has(.trip-stacks) { background: none; }
+@media (prefers-reduced-motion: reduce) { .stack-card { transition: none; } }
+.start-title { pointer-events: auto; }   /* the landing title passes taps through; on the start and trips pages its contents are used */

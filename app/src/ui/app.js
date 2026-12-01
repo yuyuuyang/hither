@@ -15,7 +15,8 @@ import { h, setScreen, go, replaceWith, blobUrl, leaveScreen } from './dom.js';
 import { renderCaptureChooser, renderCapture, renderEditFragment } from './capture.js';
 import { renderEndpaper, renderPages } from './book.js';
 import { renderRoute } from './route.js';
-import { svgUrl, landingHillsSVG } from './paint.js';
+import { svgUrl, landingHillsSVG, landscapeSVG, seedOf } from './paint.js';
+import { momentsFromFragments } from '../model/moments.js';
 
 const storageMessage = (action = 'saved') =>
   `This browser is not letting the app use storage on this phone, so trips cannot be ${action}. ` +
@@ -74,9 +75,15 @@ async function renderHome(root) {
     const last = trips.find((t) => t.id === lastTrip()) || trips[0];
     if (last) return replaceWith(`/trip/${encodeURIComponent(last.id)}`);
   }
-  const when = new Map(await Promise.all(trips.map(async (t) => {
-    const times = (await db.listFragments(t.id)).map((f) => Date.parse(f.time)).filter(Number.isFinite);
-    return [t.id, times.length ? Math.min(...times) : null];
+  // what each trip holds: when it happened (its first fragment), its fragments and moments, and up to three
+  // postcard pictures (the stills of its scenes, else its photos) for the stack
+  const about = new Map(await Promise.all(trips.map(async (t) => {
+    const fragments = await db.listFragments(t.id);
+    const moments = momentsFromFragments(fragments);
+    const records = new Map((await db.listMoments(t.id)).map((m) => [m.id, m]));
+    const times = fragments.map((f) => Date.parse(f.time)).filter(Number.isFinite);
+    const pictures = moments.map((m) => records.get(m.id)?.thumb || m.fragments.find((f) => f.type === 'image' && f.file)?.file).filter(Boolean).slice(-3);
+    return [t.id, { first: times.length ? Math.min(...times) : null, fragments: fragments.length, moments: moments.length, pictures }];
   })));
   const hills = h('div', { class: 'home-hills', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG('fresh'))}` });
   if (!trips.length) {
@@ -95,13 +102,26 @@ async function renderHome(root) {
     hills,
     h('div', { class: 'landing-title start-title' },
       h('span', { class: 'landing-label' }, 'Hither · your trips'),
-      h('ul', { class: 'trip-list' }, trips.map((t) => {
-        // when the trip happened (its first fragment), not when its record was made; "not started yet" if empty
-        const first = when.get(t.id);
-        const [name, month] = [t.name, first ? new Date(first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'not started yet'];
-        return h('li', {}, h('a', { href: `#/trip/${encodeURIComponent(t.id)}`, onclick: () => rememberTrip(t.id) }, name, h('em', {}, `, ${month}`)));
+      // each trip as a small fanned stack of its own postcards; newest first. Edit shows Remove under each.
+      h('ul', { class: 'trip-stacks' }, [...trips].sort((x, y) => (about.get(y.id).first ?? Infinity) - (about.get(x.id).first ?? Infinity)).map((t) => {
+        const a = about.get(t.id);
+        const month = a.first ? new Date(a.first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'not started yet';
+        const cards = a.pictures.length ? a.pictures : [null];
+        const stack = h('span', { class: 'stack', 'aria-hidden': 'true' }, cards.map((pic, k) =>
+          h('span', { class: 'stack-card', style: `--k:${k};--n:${cards.length};${pic ? `background-image:url('${blobUrl(pic)}')` : `background-image:${svgUrl(landscapeSVG(seedOf(t.id) + k, ['fresh', 'calm', 'warm'][k % 3]))}`}` })));
+        return h('li', {},
+          h('a', { class: 'trip-open', href: `#/trip/${encodeURIComponent(t.id)}`, onclick: () => { rememberTrip(t.id); replayLanding(t.id); },
+            'aria-label': `${t.name}, ${month}. ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}` },
+            stack, h('span', { class: 'trip-name' }, t.name, h('em', {}, month))),
+          h('button', { type: 'button', class: 'link trip-remove', hidden: true, onclick: () => confirmRemove(root, t, a) }, `Remove ${t.name}`));
       })),
-      h('button', { type: 'button', class: 'landing-enter', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
+      h('div', { class: 'start-actions' },
+        h('button', { type: 'button', class: 'landing-enter', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
+        h('button', { type: 'button', class: 'link trips-edit', 'aria-pressed': 'false', onclick: (e) => {
+          const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+          e.currentTarget.setAttribute('aria-pressed', String(on)); e.currentTarget.textContent = on ? 'Done' : 'Edit';
+          root.querySelectorAll('.trip-remove').forEach((b) => { b.hidden = !on; });
+        } }, 'Edit')),
     ),
   ), 'Your trips');
 }
@@ -219,3 +239,35 @@ function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+
+/** Tapping a trip plays its landing again (it normally plays once a visit). */
+function replayLanding(tripId) { try { sessionStorage.removeItem(`hither-landed-${tripId}`); } catch { /* private mode */ } }
+
+/** Removing a trip: everything is only on this phone, so it is said plainly and asked once. */
+function confirmRemove(root, trip, a) {
+  const veil = h('div', { class: 'capture-veil on' });
+  const close = () => { veil.remove(); layer.remove(); removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const remove = async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      await db.deleteTripAndContents(trip.id);
+      try { if (localStorage.getItem(LAST) === trip.id) localStorage.removeItem(LAST); } catch { /* private mode */ }
+      close(); renderHome(root);
+    } catch (err) { console.error(err); e.currentTarget.disabled = false; layer.querySelector('.form-error').textContent = messageFor(err, 'removed'); }
+  };
+  const what = [a.moments && `its ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}`, a.fragments && `${a.fragments} ${a.fragments === 1 ? 'fragment' : 'fragments'}`].filter(Boolean).join(' and ');
+  const layer = h('div', { class: 'capture-layer', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'remove-ask', 'aria-describedby': 'remove-what' },
+    h('div', { class: 'sheet writing capture-sheet' },
+      h('h1', { class: 'capture-ask', id: 'remove-ask' }, `Remove ${trip.name}?`),
+      h('p', { class: 'remove-what', id: 'remove-what' }, `${what ? `${what[0].toUpperCase()}${what.slice(1)} will be gone from this phone.` : 'It will be gone from this phone.'} This cannot be undone.`),
+      h('p', { class: 'form-error', role: 'alert' }),
+      h('div', { class: 'capture-actions' },
+        h('button', { type: 'button', class: 'link', onclick: close }, 'Keep it'),
+        h('button', { type: 'button', class: 'pop pop-dark remove-confirm', 'data-shape': 'dogear', onclick: remove }, 'Remove')),
+    ));
+  layer.addEventListener('click', (e) => { if (e.target === layer) close(); });
+  addEventListener('keydown', onKey);
+  document.body.append(veil, layer);
+  layer.querySelector('.link').focus();
+}
