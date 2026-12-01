@@ -784,9 +784,8 @@ body { font-size: 18px; }
 .reading-note .acts { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
 .reading-note .link { color: #3a2a1f; min-height: 44px; }
 
-/* action buttons in a thin sans (Jost Light), slightly spaced; text links stay in serif italic */
-.pop, .btn, .fan-card span, .joins-option, .scene-acts .pop { font-family: var(--action) !important; font-weight: 300 !important; letter-spacing: .03em; }
-.pop, .btn { font-size: 16px !important; }
-.pop.pop-dark, .btn-primary { font-weight: 400 !important; }   /* light ink on dark card: one step heavier so it stays crisp */
-.fan-card span { font-size: 12.5px; letter-spacing: .04em; }
+/* action buttons in a thin sans (Jost ExtraLight; the fan cards' labels in Jost Light); text links stay in serif italic */
+.pop, .btn, .joins-option, .scene-acts .pop { font-family: var(--action) !important; font-weight: 200 !important; letter-spacing: .04em; }   /* Jost ExtraLight */
+.pop, .btn { font-size: 16.5px !important; }
+.fan-card span { font-family: var(--action) !important; font-weight: 300 !important; font-size: 12.5px; letter-spacing: .04em; }   /* Jost Light */
 :root[data-font="old"] { --action: Georgia, 'Times New Roman', serif; }

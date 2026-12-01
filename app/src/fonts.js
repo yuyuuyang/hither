@@ -6,8 +6,8 @@ import '@fontsource/eb-garamond/latin-400-italic.css';
 import '@fontsource/eb-garamond/latin-500.css';
 import '@fontsource/cormorant-garamond/latin-400.css';          // titles at the regular weight: thin, as in the journal prototype
 import '@fontsource/cormorant-garamond/latin-400-italic.css';
-import '@fontsource/jost/latin-300.css';                         // a thin sans for action buttons
-import '@fontsource/jost/latin-400.css';
+import '@fontsource/jost/latin-200.css';                         // action buttons: Jost ExtraLight
+import '@fontsource/jost/latin-300.css';                         // the fan cards' labels: Jost Light
 
 const asked = new URLSearchParams(location.search).get('font');
 try { if (asked === 'old' || asked === 'new') localStorage.setItem('hither-font', asked); } catch { /* private mode: this page only */ }
