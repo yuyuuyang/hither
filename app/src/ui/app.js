@@ -102,6 +102,11 @@ async function renderHome(root) {
     return;
   }
   const sorted = [...trips].sort((x, y) => (about.get(y.id).first ?? Infinity) - (about.get(x.id).first ?? Infinity));
+  // two ways to show the trips, to compare: ?trips=shelf (journals on a shelf) or ?trips=mail (envelopes, default)
+  const asked = new URLSearchParams(location.search).get('trips');
+  try { if (asked === 'shelf' || asked === 'mail') localStorage.setItem('hither-trips-view', asked); } catch { /* private mode */ }
+  let view = asked; try { view = view || localStorage.getItem('hither-trips-view'); } catch { /* ignore */ }
+  if (view === 'shelf') return renderShelf(root, sorted, about, hills);
   setScreen(root, h('main', { class: 'start start-rack' },
     hills,
     h('div', { class: 'landing-title start-title' },
@@ -351,4 +356,85 @@ function renameInPlace(t, env) {
     error);
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); form.replaceWith(from); from.hidden = false; env.querySelector('.env-acts .link').focus(); } });
   from.replaceWith(form); input.focus(); input.select();
+}
+
+// ---- the trips as a shelf of travel journals: a slim journal per trip, a postcard tucked in its top; tapping a
+// spine pulls it out and opens its inside cover (rename on the name label, open the trip, remove) ----
+const JOURNAL = ['#b9c6a4', '#c9b9a2', '#aebdc6', '#d6c3a0', '#c4b0bf', '#a9b8a0', '#cfc0a8', '#b7c2c9'];
+function renderShelf(root, trips, about, hills) {
+  const spine = (t, i) => {
+    const a = about.get(t.id), pic = a.pictures[a.pictures.length - 1];
+    const art = pic ? `background-image:url('${blobUrl(pic)}')` : `background-image:${svgUrl(landscapeSVG(seedOf(t.id), 'calm'))}`;
+    const colour = JOURNAL[seedOf(t.id) % JOURNAL.length], tall = 150 + (seedOf(t.id) % 4) * 10 + Math.min(30, a.moments * 6);
+    const month = a.first ? new Date(a.first).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : 'new';
+    return h('li', { class: 'journal', style: `--c:${colour};--h:${tall}px;--t:${[-6, 5, -3, 4, -5][i % 5]}deg;--i:${i}` },
+      h('button', { type: 'button', class: 'journal-spine', 'aria-haspopup': 'dialog',
+        'aria-label': `${t.name}, ${a.first ? new Date(a.first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'not started yet'}. ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}`,
+        onclick: (e) => openJournal(root, t, a, art, e.currentTarget) },
+        h('span', { class: 'journal-tuck', style: art, 'aria-hidden': 'true' }),
+        h('span', { class: 'journal-back', 'aria-hidden': 'true' },
+          h('span', { class: 'journal-name' }, t.name),
+          h('span', { class: 'journal-month' }, month))));
+  };
+  // up to five journals a shelf
+  const shelves = []; for (let i = 0; i < trips.length; i += 5) shelves.push(trips.slice(i, i + 5));
+  setScreen(root, h('main', { class: 'start start-rack start-shelf' },
+    hills,
+    h('div', { class: 'landing-title start-title' },
+      h('span', { class: 'landing-label' }, 'Hither'),
+      h('h1', { class: 'rack-title' }, 'Your trips'),
+      h('p', { class: 'rack-note' }, 'kept on this phone only'),
+      shelves.map((row, r) => h('div', { class: 'shelf' },
+        h('ul', { class: 'shelf-row', 'aria-label': r ? undefined : 'Your trips' }, row.map((t, k) => spine(t, r * 5 + k))),
+        h('div', { class: 'shelf-board', 'aria-hidden': 'true' }))),
+      h('div', { class: 'start-actions rack-actions' },
+        h('button', { type: 'button', class: 'landing-enter', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip')),
+      h('p', { class: 'visually-hidden', role: 'status', id: 'rack-status' }),
+    ),
+  ), 'Your trips');
+}
+
+function openJournal(root, t, a, art, from) {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const veil = h('div', { class: 'capture-veil' });
+  const month = a.first ? new Date(a.first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'not started yet';
+  const close = () => { removeEventListener('keydown', onKey); veil.remove(); cover.remove(); from.focus(); };
+  const onKey = (e) => { if (e.key === 'Escape' && !cover.querySelector('.env-rename')) close(); };
+  const label = h('button', { type: 'button', class: 'journal-label', 'aria-label': `Rename ${t.name}` }, t.name);
+  label.addEventListener('click', () => {
+    const input = h('input', { type: 'text', id: `rename-${t.id}`, maxlength: '80', autocomplete: 'off', value: t.name });
+    const error = h('span', { class: 'form-error env-error', role: 'alert' });
+    const done = () => { form.replaceWith(label); label.focus(); };
+    const form = h('form', { class: 'env-rename journal-rename', onsubmit: async (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) { error.textContent = 'Give the trip a name first.'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+      try { await db.putTrip({ ...t, name }); t.name = name; label.textContent = name; label.setAttribute('aria-label', `Rename ${name}`); from.querySelector('.journal-name').textContent = name; done(); }
+      catch (err) { console.error(err); error.textContent = messageFor(err); }
+    } },
+      h('label', { for: input.id, class: 'visually-hidden' }, 'New name'), input,
+      h('button', { type: 'submit', class: 'link' }, 'Save'), h('button', { type: 'button', class: 'link', onclick: done }, 'Cancel'), error);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } });
+    label.replaceWith(form); input.focus(); input.select();
+  });
+  const cover = h('div', { class: 'journal-cover', role: 'dialog', 'aria-modal': 'true', 'aria-label': t.name, style: `--c:${from.closest('.journal').style.getPropertyValue('--c')}` },
+    h('div', { class: 'journal-inside' },
+      h('span', { class: 'journal-photo', style: art, 'aria-hidden': 'true' }),
+      label,
+      h('span', { class: 'journal-meta' }, `${month} · ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}`),
+      h('div', { class: 'journal-acts' },
+        h('button', { type: 'button', class: 'link', onclick: close }, 'Back to the shelf'),
+        h('button', { type: 'button', class: 'pop pop-green', 'data-shape': 'envelope', id: 'journal-open', onclick: () => { removeEventListener('keydown', onKey); rememberTrip(t.id); replayLanding(t.id); veil.remove(); cover.remove(); go(`/trip/${encodeURIComponent(t.id)}`); } }, 'Open the trip')),
+      h('button', { type: 'button', class: 'link journal-remove', onclick: () => { close(); confirmRemove(root, t, a); } }, 'Remove this trip')));
+  veil.addEventListener('click', close);
+  addEventListener('keydown', onKey);
+  document.body.append(veil, cover);
+  requestAnimationFrame(() => veil.classList.add('on'));
+  if (!reduce) {
+    // pulled up out of the shelf, then the cover swings open on its left edge
+    const r = from.getBoundingClientRect(), b = cover.getBoundingClientRect();
+    cover.animate([{ transform: `translate(${r.left - b.left}px, ${r.top - b.top}px) scale(${r.width / b.width}, ${r.height / b.height})`, opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    cover.querySelector('.journal-inside').animate([{ transform: 'perspective(900px) rotateY(-70deg)', transformOrigin: 'left center' }, { transform: 'none', transformOrigin: 'left center' }], { duration: 520, delay: 200, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
+  }
+  cover.querySelector('#journal-open').focus();
 }
