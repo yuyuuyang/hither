@@ -771,3 +771,14 @@ body { font-size: 18px; }
 .landing-label { font: 14px var(--serif); letter-spacing: .2em; text-transform: uppercase; color: #5f5040; }
 .landing-enter { border: 1px solid #3a2a1f; background: rgb(246 240 227 / .85); padding: 13px 30px; font: 17px var(--serif); letter-spacing: .16em; text-transform: uppercase; color: #3a2a1f; min-height: 48px; }
 .landing-enter:hover { background: #fbf7ef; }
+
+/* what leaves the phone (ticket 10, R21): a sheet of paper over the route */
+.reading-note { position: fixed; z-index: 40; left: 50%; top: 50%; translate: -50% -50%; width: min(90vw, 420px); max-height: 86vh; overflow: auto; padding: 22px 22px 18px; background: #fbf7ef; color: #3a2a1f;
+  box-shadow: -1px -1px 0 rgb(255 250 240 / .9), 0 2px 2px rgb(52 48 42 / .15), 4px 30px 50px -20px rgb(52 48 42 / .5); display: grid; gap: 10px; }
+.reading-note h2 { margin: 0; font: 400 28px/1.1 var(--display); color: #3a2a1f; }
+.reading-note p, .reading-note li { margin: 0; font: 17px/1.45 var(--serif); color: #3a2a1f; }
+.reading-note ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.reading-note b { font-weight: 500; }
+.reading-note .hint-on-paper { font-style: italic; color: #5f5040; font-size: 15px; }
+.reading-note .acts { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+.reading-note .link { color: #3a2a1f; min-height: 44px; }

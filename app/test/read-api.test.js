@@ -181,8 +181,16 @@ test('a good text answer is returned cleaned: hex lowercased and expanded, no de
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, {
     mood: 'quiet joy', warmth: 0.7, energy: 0.3, conditions: ['calm'],
-    palette: ['#c8a27a', '#334455', '#aabbcc'], description: null, objectText: null,
+    palette: ['#c8a27a', '#334455', '#aabbcc'], description: null, setting: null, objectText: null,
   });
+});
+
+test('the setting (kind of land) is kept when known, null when missing or unknown', () => {
+  const t = { type: 'reflection' };
+  assert.equal(validateOutput({ ...goodAnswer, setting: 'water' }, t).setting, 'water');
+  assert.equal(validateOutput({ ...goodAnswer, setting: 'volcano' }, t).setting, null);
+  const { setting, ...noSetting } = { ...goodAnswer, setting: 'x' };
+  assert.equal(validateOutput(noSetting, t).setting, null);
 });
 
 test('image answers need a description; objectText only for objects', () => {

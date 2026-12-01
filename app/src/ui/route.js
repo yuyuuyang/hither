@@ -6,6 +6,8 @@ import { formatInZone } from '../model/time.js';
 import { timeOfDay, localHour, placeLabel } from '../model/book.js';
 import { makeMoment } from '../model/records.js';
 import { landformFor } from '../model/landform.js';
+import { moodOfMoment, photoDescriptions, readOf } from '../model/look.js';
+import { readWaiting, waiting, consent, setConsent } from '../ai/reading.js';
 import * as db from '../store/db.js';
 import { assignMissingMoments } from '../store/save.js';
 import { h, setScreen, go, blobUrl, onLeave, announceLater } from './dom.js';
@@ -33,7 +35,7 @@ export function describeMoment(m, i) {
   const photo = m.fragments.find((f) => f.type === 'image' && f.file);
   const words = m.fragments.find((f) => f.type === 'reflection' || f.type === 'quote');
   return {
-    id: m.id, i, moment: m, place: placeLabel(m.place), tod, mood: moodFor(tod),
+    id: m.id, i, moment: m, place: placeLabel(m.place), tod, mood: moodOfMoment(m, tod),
     day: formatInZone(m.start, tz, { day: 'numeric', month: 'short' }), photo, words,
   };
 }
@@ -60,7 +62,7 @@ export async function renderRoute(root, trip) {
   // each Moment's picture is a still of its own 3D scene, saved on its record; redone when its fragments change
   const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
   // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
-  info.forEach((m) => { m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|v6`; const rec = records.get(m.id); m.fresh = !!rec?.thumb && rec.thumbKey === m.key; m.still = rec?.thumb || null; });
+  info.forEach((m) => { m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).length}|v7`; const rec = records.get(m.id); m.fresh = !!rec?.thumb && rec.thumbKey === m.key; m.still = rec?.thumb || null; });
   const kept = takeKept();
   const stops = routeStops(MW, info.length || 1, GAP), MH = stops[stops.length - 1][1] + 360;
   const days = [...new Set(info.map((m) => m.day))];
@@ -97,7 +99,7 @@ export async function renderRoute(root, trip) {
     const pin = h('button', {
       type: 'button', class: `pin${m.still ? ' has-still' : ''}`, 'data-id': m.id,
       style: `left:${ox}px;top:${oy}px;width:${w}px;--r:${TILTS[i % TILTS.length]}deg`,
-      'aria-label': `${no(i)}, ${m.place}, ${m.day}, ${m.tod}. ${m.moment.fragments.length} ${m.moment.fragments.length === 1 ? 'fragment' : 'fragments'}`,
+      'aria-label': `${no(i)}, ${m.place}, ${m.day}, ${m.tod}. ${m.moment.fragments.length} ${m.moment.fragments.length === 1 ? 'fragment' : 'fragments'}${photoDescriptions(m.moment).map((d) => `. Photo: ${d}`).join('')}`,
       onclick: () => lift(trip, m, pin),
     }, h('span', { class: 'no' }, no(i)), face);
     sheet.append(pin);
@@ -128,6 +130,7 @@ export async function renderRoute(root, trip) {
   const landing = kept ? null : playLanding(trip, info.map((m) => ({ art: m.art, place: m.place })), subtitle, info[0]?.mood, month);
   onLeave(() => landing?.finish());
   const stills = makeStills(trip, info.filter((m) => !m.fresh), pins, info, lands, sheet);
+  startReading(trip, moments, kept);
   onLeave(() => stills.stop());
   record.addEventListener('click', () => (fan ? closeFan() : openFan(trip, record)));
   onLeave(() => { closeFan(); dropLift(); closeScene(); });
@@ -362,4 +365,43 @@ function makeStills(trip, todo, pins, info, lands, sheet) {
   }
   if (todo.length && hasWebGL()) { addEventListener('message', onMessage); setTimeout(next, 2500); }
   return { stop() { stopped = true; frame?.remove(); (window.cancelIdleCallback || clearTimeout)(timer); removeEventListener('message', onMessage); } };
+}
+
+// ---- the AI reading (ticket 10): ask once what may leave the phone, then read waiting fragments in the background ----
+let asked = false;
+function startReading(trip, moments, kept) {
+  const all = moments.flatMap((m) => m.fragments);
+  if (!waiting(all).length) return;
+  if (consent() === null) { if (!asked && !kept) { asked = true; setTimeout(() => askToRead(trip), 2500); } return; }
+  if (consent() !== 'yes') return;
+  readWaiting(trip.id).then((n) => {
+    // new readings change the colours and the land: draw the route again once nothing is open on top of it
+    if (!n) return;
+    const redraw = () => { if (document.querySelector('.fan-card, .route-lift, .scene-frame, .landing, .reading-note')) return setTimeout(redraw, 1500); dispatchEvent(new HashChangeEvent('hashchange')); };
+    redraw();
+  }).catch((err) => console.error(err));
+}
+/** R21: before the first send, say in plain words what is sent and what is not. */
+function askToRead(trip) {
+  if (consent() !== null || document.querySelector('.reading-note')) return;
+  const close = (v) => {
+    setConsent(v); veil.remove(); note.remove();
+    if (v === 'yes') readWaiting(trip.id).then((n) => { if (n) dispatchEvent(new HashChangeEvent('hashchange')); }).catch((err) => console.error(err));
+  };
+  const veil = h('div', { class: 'route-veil on' });
+  const note = h('section', { class: 'reading-note', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'reading-title' },
+    h('h2', { id: 'reading-title' }, 'Let the AI read your moments?'),
+    h('p', {}, 'Hither can send your words and photos to an AI (Claude, by Anthropic) to read their mood and the kind of place, so each postcard takes its colours and land from what you wrote and saw.'),
+    h('ul', {},
+      h('li', {}, h('b', {}, 'Sent: '), 'the text of thoughts, quotes and sense notes, and a smaller copy of each photo.'),
+      h('li', {}, h('b', {}, 'Never sent: '), 'sounds, your Replies, photos marked “Keep this one private”, and where or when anything happened.'),
+      h('li', {}, h('b', {}, 'Nothing is kept: '), 'each one is read and forgotten; the reading is saved only on this phone.'),
+    ),
+    h('p', { class: 'hint-on-paper' }, 'Without it, postcards use colours from the time of day.'),
+    h('div', { class: 'acts' },
+      h('button', { type: 'button', class: 'link', onclick: () => close('no') }, 'Not now'),
+      h('button', { type: 'button', class: 'pop pop-dark', 'data-shape': 'stamp', onclick: () => close('yes') }, 'Read my moments'),
+    ));
+  document.body.append(veil, note);
+  note.querySelector('.pop').focus();
 }

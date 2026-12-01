@@ -18,6 +18,7 @@ import { formatInZone } from '../model/time.js';
 import { timeOfDay, localHour, placeLabel } from '../model/book.js';
 import { makeReply } from '../model/records.js';
 import { landformFor } from '../model/landform.js';
+import { moodOfMoment, photoDescriptions, readOf } from '../model/look.js';
 import * as db from '../store/db.js';
 import { PAL, moodFor, seedOf, rng } from '../ui/paint.js';
 import { scoreFor } from './music.js';
@@ -37,7 +38,7 @@ const index = moments.findIndex((m) => m.id === Q.get('moment'));
 if (index < 0) { close(); throw new Error('Moment not found'); }
 const M = moments[index];
 const tz = M.fragments[0].tzOffsetMinutes;
-const tod = timeOfDay(localHour(M.start, tz)), mood = moodFor(tod), P = PAL[mood];
+const tod = timeOfDay(localHour(M.start, tz)), mood = moodOfMoment(M, tod), P = PAL[mood];   // from the AI reading when there is one
 const form = landformFor(M);   // the shape of the land: mountains, hills, plain, water or town
 const place = placeLabel(M.place), day = formatInZone(M.start, tz, { day: 'numeric', month: 'short' });
 const no = `No. ${String(index + 1).padStart(2, '0')}`;
@@ -298,7 +299,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|v6`;   // v3: the land has a shape (landform.js)
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).length}|v7`;   // v3: the land has a shape (landform.js)
   setTimeout(() => H.renderer.domElement.toBlob((blob) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob }, location.origin), 'image/jpeg', 0.86), 3600);
 }
 let folding = false;
@@ -344,6 +345,7 @@ const card = el('div', { class: 'moment-card', tabindex: '0', role: 'button', 'a
     words[0] ? el('p', {}, words[0].text) : quotes[0] ? el('p', {}, `“${quotes[0].text}”${quotes[0].speaker ? ` — ${quotes[0].speaker}` : ''}`) : null,
     senses.length ? el('span', { class: 'feel' }, senses.map((s) => s.text).join(' · ')) : null,
     replyList,
+    ...photoDescriptions(M).map((d) => el('span', { class: 'visually-hidden' }, `Photo: ${d}`)),
     sounds[0]?.file ? el('button', { type: 'button', class: 'link card-play', onclick: (e) => { e.stopPropagation(); playRecording(); } }, 'Play the sound') : null),
   el('div', { class: 'rule' }),
   el('div', { class: 'addr' }, el('span', { class: 'card-stamp' }), el('span', { class: 'card-pm' }), el('i', {}, 'To: me, now'),

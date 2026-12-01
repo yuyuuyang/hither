@@ -9,8 +9,7 @@ export const PAL = {
   blue: { sky: ['#d9e1e6', '#bccbd6'], sun: '#eee6d3', hills: ['#9fb3c4', '#7590a8', '#56708c', '#3d5873'], rim: '#f1ece2' },
   fresh: { sky: ['#e4ead7', '#d3dfc3'], sun: '#efe2b6', hills: ['#b8c89f', '#97ae7e', '#77935f', '#56744a'], rim: '#f4efdf' },
 };
-const BY_TIME = { morning: 'fresh', afternoon: 'calm', evening: 'warm', night: 'blue' };
-export const moodFor = (timeOfDay) => BY_TIME[timeOfDay] || 'calm';
+export { moodFor } from '../model/look.js';   // the time-of-day fallback lives with the rest of a Moment's look
 
 export function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 /** A stable number from a string id. */
