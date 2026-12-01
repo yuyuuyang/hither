@@ -1002,3 +1002,52 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .rack.spread .env:first-child { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .rack .env { transition: none; } }
 .rack-box:has(.rack.spread) .rack-front { margin-top: 4px; }
+
+/* ---- whole envelopes: a real envelope's shape, the opened flap standing up behind, address in the middle ---- */
+.rack-box { padding: 54px 12px 0; }
+.rack .env, .rack .env.has-pics { margin-top: 10px; }
+.rack .env:first-child { margin-top: 0; }
+.rack.spread .env, .rack.spread .env.has-pics { margin-top: 10px; }
+.env-front, .env-back { aspect-ratio: 2 / 1; min-height: 0; padding: 0; position: relative; display: block; z-index: 1; }
+/* the opened flap, behind the envelope, its point up */
+.env-flap { position: absolute; left: 0; right: 0; top: -46px; height: 48px; background: #e9dfca; background-image: var(--fibre); clip-path: polygon(0 100%, 50% 0, 100% 100%); z-index: 0; }
+.env-flap::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 55%, rgb(52 48 42 / .1)); }
+.env.turned .env-flap { display: none; }
+/* the postcards, between the flap and the envelope */
+.env-peek { position: absolute; left: 22%; top: -34px; z-index: 0; gap: 8px; }
+.env-front .env-peek { z-index: -1; }
+.env-card { width: 62px; height: 44px; }
+/* the stamp top right, the postmark and cancel lines over it */
+.env-stamp { position: absolute; right: 14px; top: 12px; width: 40px; height: 48px; }
+.env-pm { position: absolute; right: 38px; top: 20px; margin: 0; width: 46px; height: 46px; font-size: 10px; }
+.env-cancel { position: absolute; right: 6px; top: 30px; width: 70px; height: 22px; opacity: .55;
+  background: repeating-linear-gradient(transparent 0 5px, rgb(107 53 80 / .55) 5px 6.5px); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 22'%3E%3Cpath d='M0 3 Q9 0 17 3 T35 3 T52 3 T70 3 M0 11 Q9 8 17 11 T35 11 T52 11 T70 11 M0 19 Q9 16 17 19 T35 19 T52 19 T70 19' stroke='black' stroke-width='1.6' fill='none'/%3E%3C/svg%3E") center / 100% 100%; background: rgb(107 53 80 / .7); }
+/* the address, a little below the middle */
+.env-to { position: absolute; left: 22%; right: 18%; top: 46%; display: grid; gap: 3px; }
+.env-name { font-size: 24px; }
+.env-line { font-size: 13px; }
+.env-rule { display: block; height: 1px; background: rgb(95 80 64 / .3); margin-top: 7px; }
+.env-rule.short { width: 62%; margin-top: 6px; }
+/* the back: the closed flap's V and the side seams; the return address and actions in the lower half */
+.env-back { background-color: #eee4d0; }
+.env-back::before { height: 55%; clip-path: polygon(0 0, 100% 0, 50% 100%); background: #e5d9c1; box-shadow: none; }
+.env-back::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to top right, transparent calc(50% - .5px), rgb(52 48 42 / .12) 50%, transparent calc(50% + .5px)) left bottom / 50% 60% no-repeat,
+              linear-gradient(to top left, transparent calc(50% - .5px), rgb(52 48 42 / .12) 50%, transparent calc(50% + .5px)) right bottom / 50% 60% no-repeat; }
+.env-back > * { position: relative; z-index: 1; }
+.env-back { display: grid; align-content: end; padding: 0 16px 10px; gap: 0; }
+.env-back .env-from { font-size: 20px; }
+.start-rack .start-title { display: block; }
+.start-rack .start-title > * + * { margin-top: 10px; }
+.rack-box { width: 100%; }
+.env-front, .env-back { aspect-ratio: auto; height: 172px; }
+.env-to { top: 74px; left: 18%; right: 16%; }
+.env-peek { left: 18px; right: 18px; top: -30px; display: flex; justify-content: center; gap: 10px; }
+.env-card { width: 64px; height: 44px; flex: none; }
+.rack .env, .rack .env.has-pics, .rack.spread .env, .rack.spread .env.has-pics { margin-top: 18px; }
+.rack .env:first-child { margin-top: 0; }
+.rack-front { margin-top: -26px; }
+.rack-actions { display: grid; justify-items: center; gap: 6px; }
+/* the trips page grows with its rack: the hills sit at the end of the page, not over the envelopes */
+.start-rack { min-height: 100svh; padding-bottom: 150px; }
+.start-rack .home-hills { position: absolute; height: 130px; }

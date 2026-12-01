@@ -282,16 +282,19 @@ function envelope(t, a, i) {
     'aria-label': `${t.name}, ${month}. ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}`,
     onclick: (e) => { e.preventDefault(); openEnvelope(t, e.currentTarget.closest('.env')); } },
     h('span', { class: 'env-peek', 'aria-hidden': 'true' }, pics.map((pic, k) => h('span', { class: 'env-card', style: `${art(pic, k)};--k:${k}` }))),
-    h('span', { class: 'env-to' }, h('span', { class: 'env-name' }, t.name), h('span', { class: 'env-line' }, 'To: me, now')),
+    h('span', { class: `env-stamp${pics.length ? '' : ' blank'}`, 'aria-hidden': 'true', style: pics.length ? art(pics[pics.length - 1], 0) : '' }),
     h('span', { class: `env-pm${a.first ? '' : ' blank'}`, 'aria-hidden': 'true' }, a.first ? shortMonth(a.first) : ''),
-    h('span', { class: `env-stamp${pics.length ? '' : ' blank'}`, 'aria-hidden': 'true', style: pics.length ? art(pics[pics.length - 1], 0) : '' }));
+    a.first ? h('span', { class: 'env-cancel', 'aria-hidden': 'true' }) : null,
+    h('span', { class: 'env-to' }, h('span', { class: 'env-name' }, t.name), h('span', { class: 'env-line' }, 'To: me, now'),
+      h('span', { class: 'env-rule', 'aria-hidden': 'true' }), h('span', { class: 'env-rule short', 'aria-hidden': 'true' })));
   const back = h('div', { class: 'env-back', hidden: true },
     h('span', { class: 'env-from' }, 'From: ', h('span', { class: 'env-name' }, t.name)),
     h('span', { class: 'env-month' }, month),
     h('span', { class: 'env-acts' },
       h('button', { type: 'button', class: 'link', 'aria-label': `Rename ${t.name}`, onclick: (e) => renameInPlace(t, e.currentTarget.closest('.env')) }, 'Rename'),
       h('button', { type: 'button', class: 'link env-remove', 'aria-label': `Remove ${t.name} from this phone`, onclick: (e) => confirmRemove(document.getElementById('app'), t, a, e.currentTarget.closest('.env')) }, 'Remove from this phone')));
-  return h('li', { class: `env${pics.length ? ' has-pics' : ''}`, style: `--r:${tilt}deg;--x:${shift}px;--i:${i}` }, front, back);
+  // earlier envelopes stand in front, so each one's opened flap tucks behind the envelope above it
+  return h('li', { class: `env${pics.length ? ' has-pics' : ''}`, style: `--r:${tilt}deg;--x:${shift}px;--i:${i};z-index:${100 - i}` }, h('span', { class: 'env-flap', 'aria-hidden': 'true' }), front, back);
 }
 
 /** Opening: the envelope rises from the rack and its postcards slide out, then the trip's landing plays. */
