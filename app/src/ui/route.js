@@ -111,7 +111,7 @@ export async function renderRoute(root, trip) {
   }
 
   const rail = h('nav', { class: 'route-rail', 'aria-label': 'Days' },
-    days.map((day) => h('button', { type: 'button', 'data-day': day, 'aria-label': `Go to ${day}`, onclick: () => travelTo(info.findIndex((m) => m.day === day)) }, (day.match(/\d+/) || [day])[0])));
+    days.map((day) => h('button', { type: 'button', 'data-day': day, 'aria-label': `Go to ${day}`, onclick: () => travelTo(info.findIndex((m) => m.day === day)) }, day)));
   const where = h('p', { class: 'route-where', 'aria-live': 'off' });
   const flash = h('p', { class: 'flash route-flash', role: 'status' });
   const record = h('button', { type: 'button', class: 'pop pop-dark route-record', 'data-shape': 'stamp', id: 'record', 'aria-expanded': 'false' }, info.length ? 'Record a moment' : 'Record your first moment');
