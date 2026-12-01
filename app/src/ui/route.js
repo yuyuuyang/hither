@@ -58,6 +58,7 @@ export function pieceFor(f, { small = false } = {}) {
 }
 
 export async function renderRoute(root, trip) {
+  try { localStorage.setItem('hither-last-trip', trip.id); } catch { /* private mode */ }   // the app opens here next time
   await assignMissingMoments(trip.id);
   await sealDue(trip.id);   // a Moment whose last capture was more than an hour ago has ended (ADR-0007)
   const moments = momentsFromFragments(await db.listFragments(trip.id));
@@ -135,7 +136,7 @@ export async function renderRoute(root, trip) {
 
   setScreen(root, h('main', { class: 'route' },
     h('header', { class: 'route-top' },
-      h('a', { class: 'route-trips', href: '#/' }, 'Trips'),
+      h('a', { class: 'route-trips', href: '#/trips' }, 'Trips'),
       h('h1', { class: 'route-title' }, trip.name),
     ),
     stage, spacer, info.length > 1 ? rail : null, info.length ? where : null, flash, record,

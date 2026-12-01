@@ -890,3 +890,12 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .home-hills { position: fixed; left: 0; right: 0; bottom: 0; height: 34vh; z-index: -1; background-size: cover; background-repeat: no-repeat; background-position: center bottom; opacity: .85; pointer-events: none; }
 .home .card { box-shadow: -1px -1px 0 rgb(255 250 240 / .9), 0 1px 1px rgb(52 48 42 / .2), 6px 18px 26px -12px rgb(52 48 42 / .45) !important; }
 .spine { box-shadow: -1px -1px 0 rgb(255 250 240 / .5), 0 1px 1px rgb(52 48 42 / .25), 4px 10px 16px -8px rgb(52 48 42 / .45) !important; }
+/* the start, the trip list and a new trip, set like the landing (the journal prototype's type and paper) */
+.start { position: relative; min-height: 100svh; display: grid; place-items: center; padding: 24px; z-index: 0; }
+.start-title { position: relative; inset: auto; background: radial-gradient(60% 40% at 50% 50%, rgb(254 252 248 / .9) 40%, rgb(254 252 248 / 0)); padding: 40px 12px; }
+.start-title p { margin: 0; }
+.trip-list { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 10px; }
+.trip-list a { font: 400 clamp(30px, 8vw, 46px)/1.05 var(--display); color: #2b211a; text-decoration: none; }
+.trip-list a em { font-style: italic; color: #5f5040; font-size: .7em; }
+.trip-list a:hover, .trip-list a:focus-visible { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.capture-page .capture-sheet > .field { font: italic 24px var(--serif) !important; }

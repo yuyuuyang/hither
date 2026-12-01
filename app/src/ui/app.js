@@ -10,9 +10,8 @@
 //   #/trip/<id>/capture/<type>    capture one Fragment
 //   #/trip/<id>/fragment/<fid>    change a Fragment's place or time
 import { makeTrip } from '../model/records.js';
-import { coverColours } from '../model/book.js';
 import * as db from '../store/db.js';
-import { h, setScreen, go, blobUrl, leaveScreen } from './dom.js';
+import { h, setScreen, go, replaceWith, blobUrl, leaveScreen } from './dom.js';
 import { renderCaptureChooser, renderCapture, renderEditFragment } from './capture.js';
 import { renderEndpaper, renderPages } from './book.js';
 import { renderRoute } from './route.js';
@@ -37,6 +36,7 @@ async function route(root) {
   const hash = location.hash.replace(/^#/, '') || '/';
   if (!(await db.storageWorks())) return renderStorageProblem(root);
   if (hash === '/new') return renderNewTrip(root);
+  if (hash === '/trips') return renderHome(root);
   const m = hash.match(/^\/trip\/([^/]+)(?:\/(capture|fragment|map|page)(?:\/([^/]+))?)?$/);
   if (m) {
     const id = safeDecode(m[1]);
@@ -59,101 +59,79 @@ function safeDecode(text) {
   try { return decodeURIComponent(text); } catch { return null; }
 }
 
-function blankCard() {
-  // A blank postcard as the cover image. Cards always have square corners.
-  return h('div', { class: 'card', 'aria-hidden': 'true' },
-    h('div', { class: 'card-msg' }, h('span', { class: 'line' }), h('span', { class: 'line' }), h('span', { class: 'line' })),
-    h('div', { class: 'card-addr' }, h('span', { class: 'stamp' }), h('span', { class: 'line' }), h('span', { class: 'line' })),
-  );
-}
 
-// Each book in the pile sits a little off square, by an amount fixed per trip.
-// [sideways shift in px, turn in degrees, spine height in px]
-const SHIFTS = [[-6, -0.5, 66], [5, 0.4, 74], [-2, 0.2, 62], [7, -0.35, 70], [-8, 0.3, 78], [3, -0.25, 64]];
+// The start of the app, made from the journal prototype's parts (it only designed the trip itself):
+// opening the app goes straight to the last trip (its landing, then its route); the trip list and the first
+// screen are set like the landing; a new trip is named on the same writing sheet as a capture.
+const LAST = 'hither-last-trip';
+export const rememberTrip = (id) => { try { localStorage.setItem(LAST, id); } catch { /* private mode */ } };
+const lastTrip = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
 
 async function renderHome(root) {
   const trips = await db.listTrips();
-  // The trips as a pile of books lying on the table, spine out, each bound in
-  // its own cloth with its name on a printed label.
-  const list = trips.length
-    ? h('section', { class: 'trips', 'aria-labelledby': 'trips-heading' },
-        h('h2', { id: 'trips-heading', class: 'label label-on-table' }, 'Your trips'),
-        h('ul', { class: 'book-pile' },
-          trips.map((t, i) => {
-            const cloth = coverColours(t.id);
-            const [dx, turn, tall] = SHIFTS[i % SHIFTS.length];
-            return h('li', { style: `--cover:${cloth.cover};--band:${cloth.band};--dx:${dx}px;--turn:${turn}deg;--h:${tall}px;z-index:${trips.length - i}` },
-              h('a', { class: 'spine', href: `#/trip/${encodeURIComponent(t.id)}` },
-                h('span', { class: 'spine-label' },
-                  h('span', { class: 'spine-name' }, t.name),
-                  h('span', { class: 'spine-date' }, `Started ${formatDate(t.createdAt)}`),
-                ),
-              ),
-            );
-          }),
-        ),
-      )
-    : null;
-
-  setScreen(root, h('main', { class: trips.length ? 'home has-trips' : 'home' },
-    h('div', { class: 'home-hills', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG('fresh'))}` }),
-    blankCard(),
-    h('div', { class: 'home-words' },
-      h('h1', { class: 'title' }, 'Hither'),
-      h('p', { class: 'tagline' }, 'Keep the moments of a trip as postcards.'),
+  // straight to the last trip, unless the person asked for the list (#/trips)
+  if (!location.hash.startsWith('#/trips')) {
+    const last = trips.find((t) => t.id === lastTrip()) || trips[0];
+    if (last) return replaceWith(`/trip/${encodeURIComponent(last.id)}`);
+  }
+  const hills = h('div', { class: 'home-hills', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG('fresh'))}` });
+  if (!trips.length) {
+    setScreen(root, h('main', { class: 'start' },
+      hills,
+      h('div', { class: 'landing-title start-title' },
+        h('span', { class: 'landing-label' }, 'Hither'),
+        h('h1', {}, 'Moments, ', h('em', {}, 'kept')),
+        h('p', {}, 'Each place you stop becomes a postcard'),
+        h('button', { type: 'button', class: 'landing-enter', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
+      ),
+    ), 'Hither');
+    return;
+  }
+  setScreen(root, h('main', { class: 'start' },
+    hills,
+    h('div', { class: 'landing-title start-title' },
+      h('span', { class: 'landing-label' }, 'Hither · your trips'),
+      h('ul', { class: 'trip-list' }, trips.map((t) => {
+        const [name, month] = [t.name, new Date(t.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })];
+        return h('li', {}, h('a', { href: `#/trip/${encodeURIComponent(t.id)}`, onclick: () => rememberTrip(t.id) }, name, h('em', {}, `, ${month}`)));
+      })),
+      h('button', { type: 'button', class: 'landing-enter', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
     ),
-    list,
-    h('button', { class: 'pop pop-dark', 'data-shape': 'stamp', type: 'button', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
-  ));
+  ), 'Your trips');
 }
 
 function renderNewTrip(root) {
-  const input = h('input', {
-    id: 'trip-name', name: 'trip-name', type: 'text', class: 'field',
-    placeholder: 'Japan', autocomplete: 'off', maxlength: '80', required: true, 'data-autofocus': true,
-    'aria-describedby': 'trip-name-hint',
-  });
-  const error = h('p', { class: 'form-error', id: 'trip-name-error', role: 'alert' });
+  const input = h('input', { id: 'trip-name', name: 'trip-name', type: 'text', class: 'field', placeholder: 'Japan', autocomplete: 'off', maxlength: '80', required: true, 'data-autofocus': true });
+  const error = h('p', { class: 'form-error', role: 'alert' });
   input.addEventListener('input', () => { error.textContent = ''; input.removeAttribute('aria-invalid'); });
-
   async function onsubmit(event) {
     event.preventDefault();
     const name = input.value.trim();
-    if (!name) {
-      error.textContent = 'Give the trip a name first.';
-      input.setAttribute('aria-invalid', 'true');
-      input.focus();
-      return;
-    }
+    if (!name) { error.textContent = 'Give the trip a name first.'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
     const button = form.querySelector('button[type=submit]');
     button.disabled = true;
     try {
       const trip = makeTrip({ name });
       await db.putTrip(trip);
       db.askToKeepData();
+      rememberTrip(trip.id);
       go(`/trip/${encodeURIComponent(trip.id)}`);
-    } catch (err) {
-      button.disabled = false;
-      error.textContent = messageFor(err);
-    }
+    } catch (err) { button.disabled = false; error.textContent = messageFor(err); }
   }
-
-  // A sheet of writing paper: the trip's name on a ruled line.
-  const form = h('form', { class: 'sheet writing', onsubmit, novalidate: true },
-    h('div', { class: 'stack-tight' },
-      h('label', { for: 'trip-name', class: 'prompt' }, 'Trip name'),
-      input,
-      h('p', { id: 'trip-name-hint', class: 'hint' }, 'Where are you going? For example, \u201cJapan\u201d.'),
-    ),
+  // the capture sheet, rising over the paper and hills
+  const form = h('form', { class: 'sheet writing capture-sheet', onsubmit, novalidate: true, 'aria-labelledby': 'capture-ask' },
+    h('div', { class: 'capture-stamp' }, h('span', { class: 'capture-kind' }, 'A new trip'), h('span', { class: 'pt-time' }, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))),
+    h('h1', { class: 'capture-ask', id: 'capture-ask' }, 'Where are you going?'),
+    h('label', { class: 'prompt visually-hidden', for: 'trip-name' }, 'Trip name'),
+    input,
     error,
-    h('div', { class: 'form-actions' },
-      h('button', { class: 'btn btn-primary', type: 'submit' }, 'Start the trip'),
-      h('a', { class: 'link', href: '#/' }, 'Cancel'),
+    h('div', { class: 'capture-actions' },
+      h('a', { class: 'link', href: '#/trips' }, 'Not now'),
+      h('button', { class: 'pop pop-dark capture-keep-it', 'data-shape': 'stamp', type: 'submit' }, 'Begin'),
     ),
   );
-
-  setScreen(root, h('main', { class: 'page page-centred' },
-    h('h1', { class: 'page-title' }, 'Start a new trip'),
+  setScreen(root, h('main', { class: 'page capture-page' },
+    h('div', { class: 'capture-backdrop', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG('fresh'))}` }),
     form,
   ), 'Start a new trip');
 }
