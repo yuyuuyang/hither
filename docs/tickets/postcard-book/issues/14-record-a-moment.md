@@ -21,3 +21,4 @@ Built from: the prototype's fan (`openFan`, `choose`) and sheet
 ## Comments
 
 - 2026-12-01 (overnight build): fan in `route.js`; joins line `joinsLine()` in `capture.js`; `choice` option in `store/save.js` with 3 new tests (86 pass). Checked in the browser: guess shown ("Joins No. 01 …"), Change → "Start a new moment here" saved a new moment. The old chooser screen (`#/trip/<id>/capture`) still exists but nothing links to it.
+- 2026-12-01: the capture screens redesigned after the journal prototype's sheet (student's request): a cream sheet with a perforated top edge rises over the trip's hills, only as tall as its content (the student asked for it shorter); a stamp with the place in small capitals and the weekday and time; the question as the heading ('What did they say?'); ruled writing lines, sense tags, a photo frame with corner marks; the joins line; 'Not now' and 'Keep it'. The capture logic is unchanged.

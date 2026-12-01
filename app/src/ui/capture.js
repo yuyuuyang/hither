@@ -15,6 +15,9 @@ import {
 import { h, setScreen, replaceWith, blobUrl, onLeave } from './dom.js';
 import { fragmentPreview, messageFor } from './app.js';
 import { typeIcon } from './icons.js';
+import { svgUrl, landingHillsSVG } from './paint.js';
+import { moodFor } from '../model/look.js';
+import { timeOfDay, localHour } from '../model/book.js';
 
 // A short note shown once on the trip page after saving ("Saved").
 let flash = null;
@@ -22,6 +25,9 @@ export function takeFlash() { const f = flash; flash = null; return f; }
 // The fragment just kept, for the route's landing animation (ticket 15): {momentId, fragmentId, isNew}.
 let kept = null;
 export function takeKept() { const k = kept; kept = null; return k; }
+
+// The question at the top of each capture sheet (as in the journal prototype).
+const ASK = { image: 'What did you see?', sound: 'What did you hear?', quote: 'What did they say?', reflection: 'What are you thinking?', sense: 'What did you sense?' };
 
 const TYPES = [
   { type: 'image', name: 'Image', hint: 'A scene or an object' },
@@ -124,22 +130,31 @@ export async function renderCapture(root, trip, type) {
   }
 
   const name = TYPES.find((t) => t.type === type).name;
-  setScreen(root, h('main', { class: 'page' },
-    h('a', { class: 'back-link', href: `#${tripHash(trip)}` }, trip.name),
-    h('h1', { class: 'page-title' }, name),
-    // The form is a sheet of writing paper on the table.
-    h('form', { class: 'sheet writing', onsubmit, novalidate: true },
+  // As in the journal prototype: a sheet of writing paper rises over the trip, headed by the place and time and one
+  // question; the fragment's own fields; where it goes; "Not now" and "Keep it".
+  const ask = ASK[type] || name;
+  save.className = 'pop pop-dark capture-keep-it'; save.dataset.shape = 'stamp';
+  spec.saveLabel = 'Keep it';
+  const backdrop = h('div', { class: 'capture-backdrop', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG(captureMood(tripFragments)))}` });
+  setScreen(root, h('main', { class: 'page capture-page', 'data-type': type },
+    backdrop,
+    h('a', { class: 'back-link capture-back', href: `#${tripHash(trip)}` }, trip.name),
+    h('form', { class: 'sheet writing capture-sheet', onsubmit, novalidate: true, 'aria-labelledby': 'capture-ask' },
+      h('div', { class: 'capture-stamp' }, where.el),
+      h('h1', { class: 'capture-ask', id: 'capture-ask' }, ask),
       spec.body,
-      where.el,
       joins.el,
       status,
       error,
-      h('div', { class: 'form-actions' },
+      h('div', { class: 'capture-actions' },
+        h('a', { class: 'link', href: `#${backTo(trip)}` }, 'Not now'),
         save,
-        h('a', { class: 'link', href: `#${backTo(trip)}` }, 'Cancel'),
       ),
     ),
   ), name);
+  save.textContent = 'Keep it';
+  // the question is the heading now: a field label that only repeats it is kept for screen readers only
+  root.querySelectorAll('.capture-sheet label.prompt').forEach((l) => { if (l.textContent.trim() === ask) l.classList.add('visually-hidden'); });
   if (spec.afterShow) spec.afterShow();
 }
 
@@ -581,7 +596,10 @@ function placeTimeEditor({ tripFragments, locate, fragment = null }) {
   function refreshSummary() {
     for (const fn of changed) fn();
     summaryPlace.textContent = name.value.trim() || (state.pending ? 'Finding where you are' : state.lat != null ? 'Map point' : 'No place yet');
-    summaryTime.textContent = shortWhen(time.value, toLocalInputValue(new Date().toISOString(), state.tz));
+    const when = shortWhen(time.value, toLocalInputValue(new Date().toISOString(), state.tz));
+    // today reads as the weekday and the time, as on the prototype's stamp ("Tuesday, 10:11 am")
+    const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(time.value || '');
+    summaryTime.textContent = d && !when.includes(',') && when !== 'No time' ? `${new Date(+d[1], +d[2] - 1, +d[3]).toLocaleDateString(undefined, { weekday: 'long' })}, ${when}` : when;
   }
 
   function refreshFind() {
@@ -843,3 +861,9 @@ export async function renderEditFragment(root, trip, fragmentId) {
 
 function cap(s) { return s[0].toUpperCase() + s.slice(1); }
 
+
+/** The trip's latest colours, for the hills behind the capture sheet. */
+function captureMood(tripFragments) {
+  const last = [...tripFragments].filter((f) => f.time).sort((a, b) => Date.parse(b.time) - Date.parse(a.time))[0];
+  return moodFor(timeOfDay(localHour(last ? last.time : new Date().toISOString(), last ? last.tzOffsetMinutes : undefined)));
+}
