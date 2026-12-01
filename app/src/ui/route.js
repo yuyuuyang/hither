@@ -11,7 +11,7 @@ import { readWaiting, waiting, consent, setConsent } from '../ai/reading.js';
 import * as db from '../store/db.js';
 import { assignMissingMoments } from '../store/save.js';
 import { h, setScreen, go, blobUrl, onLeave, announceLater } from './dom.js';
-import { takeFlash, takeKept, rememberReturn } from './capture.js';
+import { takeFlash, takeKept, rememberReturn, openCaptureSheet } from './capture.js';
 import { typeIcon } from './icons.js';
 import { playLanding } from './landing.js';
 import { moodFor, seedOf, svgUrl, landscapeSVG, smoothPath, routeStops, routeSVG, stopLand } from './paint.js';
@@ -260,7 +260,16 @@ function openFan(trip, button) {
   document.body.append(veil); requestAnimationFrame(() => veil.classList.add('on'));
   const cards = FAN.map((t, i) => {
     const c = h('button', { type: 'button', class: 'fan-card', id: `fan-${t.type}`, 'aria-label': `Record ${t.name.toLowerCase()}`,
-      onclick: () => { rememberReturn(trip.id, tripHash(trip)); closeFan(); go(`${tripHash(trip)}/capture/${t.type}`); } },
+      onclick: () => {
+        // as in the prototype: the chosen card lifts and fades while the writing sheet rises over the route
+        rememberReturn(trip.id, tripHash(trip));
+        const r = c.getBoundingClientRect(), ghost = c.cloneNode(true);
+        ghost.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:45;transform:none;pointer-events:none`;
+        document.body.append(ghost); c.style.visibility = 'hidden';
+        ghost.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-16px) scale(1.06)', opacity: 0 }], { duration: reduced() ? 1 : 260, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' }).onfinish = () => ghost.remove();
+        closeFan();
+        openCaptureSheet(trip, t.type, { onClosed: (saved) => { if (saved) dispatchEvent(new HashChangeEvent('hashchange')); else document.getElementById('record')?.focus(); } });
+      } },
     typeIcon(t.type), h('span', {}, t.name));
     document.body.append(c);
     const n = FAN.length, j = i - (n - 1) / 2, step = Math.min(78, (innerWidth - 96) / (n - 1)), x = j * step, y = 150 - j * j * 12;

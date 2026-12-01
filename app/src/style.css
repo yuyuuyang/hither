@@ -847,8 +847,14 @@ body { font-size: 18px; }
 .capture-sheet .pt-line::before { display: none !important; }
 .capture-sheet .pt-line { white-space: normal; font-style: normal; }
 /* the photo: a frame with corner marks around the two ways to add one */
-.capture-page[data-type="image"] .capture-sheet > .actions { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 150px; padding: 22px 16px; background: #fbf7ef; }
-.capture-page[data-type="image"] .capture-sheet > .actions::before, .capture-page[data-type="image"] .capture-sheet > .actions::after { content: ""; position: absolute; width: 24px; height: 24px; border: 2px solid #6a5c4c; }
-.capture-page[data-type="image"] .capture-sheet > .actions::before { top: 10px; left: 10px; border-right: 0; border-bottom: 0; }
-.capture-page[data-type="image"] .capture-sheet > .actions::after { bottom: 10px; right: 10px; border-left: 0; border-top: 0; }
-.capture-page[data-type="image"] .capture-sheet > .actions .btn { background: #3a2a1f !important; color: #fbf7ef !important; }
+.capture-sheet[data-type="image"] > .actions { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 150px; padding: 22px 16px; background: #fbf7ef; }
+.capture-sheet[data-type="image"] > .actions::before, .capture-sheet[data-type="image"] > .actions::after { content: ""; position: absolute; width: 24px; height: 24px; border: 2px solid #6a5c4c; }
+.capture-sheet[data-type="image"] > .actions::before { top: 10px; left: 10px; border-right: 0; border-bottom: 0; }
+.capture-sheet[data-type="image"] > .actions::after { bottom: 10px; right: 10px; border-left: 0; border-top: 0; }
+.capture-sheet[data-type="image"] > .actions .btn { background: #3a2a1f !important; color: #fbf7ef !important; }
+
+/* the writing sheet over the route (as in the prototype): a cream veil over the trip, the sheet rising from the bottom */
+.capture-veil { position: fixed; inset: 0; z-index: 38; background: rgb(246 241 228 / .62); opacity: 0; transition: opacity .3s ease; }
+.capture-veil.on { opacity: 1; }
+.capture-layer { position: fixed; inset: 0; z-index: 39; display: flex; flex-direction: column; justify-content: flex-end; overflow-y: auto; overscroll-behavior: contain; }
+.capture-layer .capture-sheet { flex: none; }

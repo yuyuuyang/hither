@@ -12,7 +12,7 @@ import { readPhotoInfo, shrinkImage } from '../capture/image.js';
 import {
   canRecord, startRecording, readSound, checkChosenSound, soundLength, MAX_RECORDING_SECONDS, MAX_SOUND_BYTES,
 } from '../capture/sound.js';
-import { h, setScreen, replaceWith, blobUrl, onLeave } from './dom.js';
+import { h, setScreen, replaceWith, blobUrl, onLeave, collectLeave } from './dom.js';
 import { fragmentPreview, messageFor } from './app.js';
 import { typeIcon } from './icons.js';
 import { svgUrl, landingHillsSVG } from './paint.js';
@@ -90,20 +90,71 @@ export function renderCaptureChooser(root, trip) {
 // One capture screen per type
 
 export async function renderCapture(root, trip, type) {
+  // The page form (a direct link); from the route the same sheet opens over the trip (openCaptureSheet).
+  const built = await buildCapture(trip, type, { overlay: false });
+  if (!built) return;
+  setScreen(root, h('main', { class: 'page capture-page', 'data-type': type },
+    built.backdrop,
+    h('a', { class: 'back-link capture-back', href: `#${tripHash(trip)}` }, trip.name),
+    built.form,
+  ), built.name);
+  built.shown();
+}
+
+/**
+ * As in the journal prototype: the writing sheet rises over the route, on the same screen. "Not now", Escape or the
+ * trip behind it closes it; "Keep it" saves and the route plays the landing of the piece on its postcard.
+ */
+let openSheet = null;
+export async function openCaptureSheet(trip, type, { onClosed } = {}) {
+  if (openSheet) return;
+  openSheet = {};
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const veil = h('div', { class: 'capture-veil' });
+  document.body.append(veil);
+  requestAnimationFrame(() => veil.classList.add('on'));
+  let hooks = [];
+  let closing = false;
+  const close = (saved) => {
+    if (closing) return; closing = true;
+    for (const fn of hooks) { try { fn(); } catch (err) { console.error(err); } }
+    removeEventListener('keydown', onKey);
+    document.documentElement.style.overflow = '';
+    const sheet = layer.querySelector('.capture-sheet');
+    veil.classList.remove('on');
+    const done = () => { layer.remove(); veil.remove(); openSheet = null; onClosed?.(saved); };
+    if (reduce || !sheet) done();
+    else sheet.animate([{ transform: 'none' }, { transform: 'translateY(100%)' }], { duration: 320, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = done;
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(false); };
+  const built = await buildCapture(trip, type, { overlay: true, close, collect: (fn) => { const [r, hs] = collectLeave(fn); hooks = hs; return r; } });
+  if (!built) { veil.remove(); openSheet = null; return; }
+  const layer = h('div', { class: 'capture-layer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'capture-ask' }, built.form);
+  layer.addEventListener('click', (e) => { if (e.target === layer) close(false); });
+  document.body.append(layer);
+  document.documentElement.style.overflow = 'hidden';
+  addEventListener('keydown', onKey);
+  built.shown();
+  const first = built.form.querySelector('[data-autofocus]') || built.form.querySelector('.capture-ask');
+  if (first) { if (first.tagName === 'H1') first.setAttribute('tabindex', '-1'); first.focus({ preventScroll: true }); }
+}
+
+/** Builds the capture sheet for one type. overlay: shown over the route (close() instead of leaving the page). */
+async function buildCapture(trip, type, { overlay, close, collect = (fn) => fn() }) {
   const builders = { image: imageForm, sound: soundForm, quote: quoteForm, reflection: reflectionForm, sense: senseForm };
-  if (!builders[type]) return replaceWith(`${tripHash(trip)}/capture`);
+  if (!builders[type]) { if (!overlay) replaceWith(tripHash(trip)); return null; }
   const tripFragments = await db.listFragments(trip.id);
-  const where = placeTimeEditor({ tripFragments, locate: true });
-  const joins = joinsLine(trip, tripFragments, where);
   const error = h('p', { class: 'form-error', role: 'alert' });
   const status = h('p', { class: 'hint', role: 'status' });
   const save = h('button', { class: 'btn btn-primary', type: 'submit' }, '');
-
-  // Anything the type's form must stop when the screen is left (the
-  // recorder) is registered with onLeave; it runs on every way out,
-  // including the browser's back button.
-  const spec = builders[type]({ where, error, status, save });
-  save.textContent = spec.saveLabel;
+  // Anything the type's form must stop when it is left (the recorder) is registered with onLeave: on the page it
+  // runs on every way out, including the back button; over the route it runs when the sheet closes.
+  const { where, joins, spec } = collect(() => {
+    const where = placeTimeEditor({ tripFragments, locate: true });
+    const joins = joinsLine(trip, tripFragments, where);
+    const spec = builders[type]({ where, error, status, save });
+    return { where, joins, spec };
+  });
 
   async function onsubmit(event) {
     event.preventDefault();
@@ -119,7 +170,7 @@ export async function renderCapture(root, trip, type) {
       const before = new Set(tripFragments.map((f) => f.momentId).filter(Boolean));
       const saved = await saveFragment(fragment, { choice: joins.choice() });
       kept = { momentId: saved.momentId, fragmentId: saved.id, isNew: !before.has(saved.momentId) };
-      replaceWith(tripHash(trip));
+      if (overlay) close(true); else replaceWith(tripHash(trip));
     } catch (err) {
       console.error(err);
       error.textContent = messageFor(err, 'saved', 'The fragment');
@@ -130,32 +181,27 @@ export async function renderCapture(root, trip, type) {
   }
 
   const name = TYPES.find((t) => t.type === type).name;
-  // As in the journal prototype: a sheet of writing paper rises over the trip, headed by the place and time and one
-  // question; the fragment's own fields; where it goes; "Not now" and "Keep it".
+  // A sheet of writing paper, headed by the place and time and one question; the fragment's own fields; where it
+  // goes; "Not now" and "Keep it".
   const ask = ASK[type] || name;
   save.className = 'pop pop-dark capture-keep-it'; save.dataset.shape = 'stamp';
-  spec.saveLabel = 'Keep it';
-  const backdrop = h('div', { class: 'capture-backdrop', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG(captureMood(tripFragments)))}` });
-  setScreen(root, h('main', { class: 'page capture-page', 'data-type': type },
-    backdrop,
-    h('a', { class: 'back-link capture-back', href: `#${tripHash(trip)}` }, trip.name),
-    h('form', { class: 'sheet writing capture-sheet', onsubmit, novalidate: true, 'aria-labelledby': 'capture-ask' },
-      h('div', { class: 'capture-stamp' }, where.el),
-      h('h1', { class: 'capture-ask', id: 'capture-ask' }, ask),
-      spec.body,
-      joins.el,
-      status,
-      error,
-      h('div', { class: 'capture-actions' },
-        h('a', { class: 'link', href: `#${backTo(trip)}` }, 'Not now'),
-        save,
-      ),
-    ),
-  ), name);
   save.textContent = 'Keep it';
+  const notNow = overlay
+    ? h('button', { type: 'button', class: 'link', onclick: () => close(false) }, 'Not now')
+    : h('a', { class: 'link', href: `#${backTo(trip)}` }, 'Not now');
+  const form = h('form', { class: 'sheet writing capture-sheet', 'data-type': type, onsubmit, novalidate: true, 'aria-labelledby': 'capture-ask' },
+    h('div', { class: 'capture-stamp' }, where.el),
+    h('h1', { class: 'capture-ask', id: 'capture-ask' }, ask),
+    spec.body,
+    joins.el,
+    status,
+    error,
+    h('div', { class: 'capture-actions' }, notNow, save),
+  );
   // the question is the heading now: a field label that only repeats it is kept for screen readers only
-  root.querySelectorAll('.capture-sheet label.prompt').forEach((l) => { if (l.textContent.trim() === ask) l.classList.add('visually-hidden'); });
-  if (spec.afterShow) spec.afterShow();
+  form.querySelectorAll('label.prompt').forEach((l) => { if (l.textContent.trim() === ask) l.classList.add('visually-hidden'); });
+  const backdrop = h('div', { class: 'capture-backdrop', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG(captureMood(tripFragments)))}` });
+  return { form, backdrop, name, shown: () => { if (spec.afterShow) spec.afterShow(); } };
 }
 
 // "Joins No. 03, Fushimi Inari · Change" (ticket 14): where the fragment will go, said before saving.

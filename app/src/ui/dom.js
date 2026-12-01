@@ -31,6 +31,12 @@ export function blobUrl(blob) {
 let leaving = [];   // hooks of the screen on display
 let building = [];  // hooks registered while building the next screen
 export function onLeave(fn) { building.push(fn); }
+/** Runs fn and returns [its result, the leave hooks it registered], for parts shown over a screen (a sheet). */
+export function collectLeave(fn) {
+  const saved = building;
+  building = [];
+  try { return [fn(), building]; } finally { building = saved; }
+}
 
 /** Runs the leave hooks of the screen on display. Safe to call more than once. */
 export function leaveScreen() {
