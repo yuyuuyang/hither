@@ -12,9 +12,20 @@ export async function addDemoTrip() {
   // earlier copies were called "Savannah (demo)": give them the plain name too
   const trips = await db.listTrips();
   for (const t of trips) if (t.name === 'Savannah (demo)') await db.putTrip({ ...t, name: 'Savannah', demo: true });
+  // Clear out extra demo copies, keeping one (the newest that is marked as the demo). A trip counts as a demo copy
+  // only if it is called Savannah and holds the demo's "[Sample words]" lines, so a real trip is never removed.
+  const copies = [];
+  for (const t of trips) {
+    if (!/^Savannah( \(demo\))?$/.test(t.name)) continue;
+    if ((await db.listFragments(t.id)).some((f) => (f.text || '').startsWith('[Sample'))) copies.push(t);
+  }
+  copies.sort((a, b) => (b.demo ? 1 : 0) - (a.demo ? 1 : 0) || String(b.createdAt).localeCompare(String(a.createdAt)));
+  const [keep, ...extra] = copies;
+  for (const t of extra) await db.deleteTripAndContents(t.id);
+  if (extra.length) console.info(`[demo] cleared ${extra.length} old demo ${extra.length === 1 ? 'copy' : 'copies'}`);
   // ?demo opens the demo trip already on this phone (its pictures are kept); ?demo=new makes a fresh copy
-  const existing = trips.find((t) => t.demo || t.name === 'Savannah (demo)');
-  if (existing && new URLSearchParams(location.search).get('demo') !== 'new') return existing;
+  if (keep && new URLSearchParams(location.search).get('demo') !== 'new') { if (!keep.demo) await db.putTrip({ ...keep, demo: true }); return keep; }
+  if (keep) await db.deleteTripAndContents(keep.id);   // ?demo=new replaces it
   const trip = { ...makeTrip({ name: 'Savannah' }), demo: true };
   await db.putTrip(trip);
   const gate = { lat: -25.0412, lng: 31.4823, name: 'The park gate' };

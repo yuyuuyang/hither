@@ -202,6 +202,23 @@ export async function saveChanges({ fragments = [], moments = [], deleteMomentId
   });
 }
 
+/** Deletes a trip and everything in it (fragments, moments, replies) in one transaction: all or nothing. */
+export async function deleteTripAndContents(tripId) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    let tx;
+    try { tx = db.transaction(['trips', 'fragments', 'moments', 'replies'], 'readwrite'); } catch (err) { reject(new StorageUnavailableError(err)); return; }
+    tx.objectStore('trips').delete(tripId);
+    for (const name of ['fragments', 'moments', 'replies']) {
+      const req = tx.objectStore(name).index('tripId').openCursor(IDBKeyRange.only(tripId));
+      req.onsuccess = () => { const c = req.result; if (c) { c.delete(); c.continue(); } };
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(storageError(tx.error));
+    tx.onabort = () => reject(storageError(tx.error));
+  });
+}
+
 // Replies
 
 export const listReplies = async (tripId) =>
