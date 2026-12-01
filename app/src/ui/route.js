@@ -8,6 +8,7 @@ import { makeMoment } from '../model/records.js';
 import { landformFor } from '../model/landform.js';
 import { moodOfMoment, photoDescriptions, readOf } from '../model/look.js';
 import { readWaiting, waiting, consent, setConsent } from '../ai/reading.js';
+import { sealDue, sealNow, markRevealed } from '../store/seal.js';
 import * as db from '../store/db.js';
 import { assignMissingMoments } from '../store/save.js';
 import { h, setScreen, go, blobUrl, onLeave, announceLater } from './dom.js';
@@ -57,12 +58,22 @@ export function pieceFor(f, { small = false } = {}) {
 
 export async function renderRoute(root, trip) {
   await assignMissingMoments(trip.id);
+  await sealDue(trip.id);   // a Moment whose last capture was more than an hour ago has ended (ADR-0007)
   const moments = momentsFromFragments(await db.listFragments(trip.id));
   const info = moments.map(describeMoment);
   // each Moment's picture is a still of its own 3D scene, saved on its record; redone when its fragments change
   const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
   // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
-  info.forEach((m) => { m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).length}|v7`; const rec = records.get(m.id); m.fresh = !!rec?.thumb && rec.thumbKey === m.key; m.still = rec?.thumb || null; });
+  info.forEach((m) => {
+    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).length}|v7`;
+    const rec = records.get(m.id);
+    m.sealed = !!rec?.sealedAt;                       // open while the person is still there (ADR-0007)
+    m.reveal = m.sealed && rec.revealed === false;    // sealed, not yet shown becoming its postcard
+    m.fresh = !!rec?.thumb && rec.thumbKey === m.key;
+    m.still = m.sealed && !m.reveal ? rec?.thumb || null : null;   // open and unrevealed cards show no picture yet
+    m.open = !m.sealed || m.reveal;                   // drawn as the blank pencil card
+    m.since = formatInZone(m.moment.start, m.moment.fragments[0].tzOffsetMinutes, { hour: 'numeric', minute: '2-digit' });
+  });
   const kept = takeKept();
   const stops = routeStops(MW, info.length || 1, GAP), MH = stops[stops.length - 1][1] + 360;
   const days = [...new Set(info.map((m) => m.day))];
@@ -93,13 +104,16 @@ export async function renderRoute(root, trip) {
     m.art = art;
     const extras = m.moment.fragments.filter((f) => f !== m.photo).slice(-4);
     const face = h('span', { class: 'face' },
-      h('span', { class: 'art', style: `background-image:${art}` }),
+      m.open
+        ? h('span', { class: 'art art-open' }, h('span', { class: 'pencil-place' }, m.place), h('span', { class: 'pencil-since' }, m.sealed ? 'developing\u2026' : `still here \u00b7 since ${m.since}`))
+        : h('span', { class: 'art', style: `background-image:${art}` }),
+      h('span', { class: 'pin-stamp', 'aria-hidden': 'true' }), h('span', { class: 'pin-pm', 'aria-hidden': 'true' }),
       h('span', { class: 'cap' }, m.place),
       extras.map((f, k) => { const p = pieceFor(f, { small: true }); p.style.setProperty('--k', k); p.classList.add('kept'); return p; }));
     const pin = h('button', {
-      type: 'button', class: `pin${m.still ? ' has-still' : ''}`, 'data-id': m.id,
+      type: 'button', class: `pin${m.still ? ' has-still' : ''}${m.open ? ' open' : ' sealed'}`, 'data-id': m.id,
       style: `left:${ox}px;top:${oy}px;width:${w}px;--r:${TILTS[i % TILTS.length]}deg`,
-      'aria-label': `${no(i)}, ${m.place}, ${m.day}, ${m.tod}. ${m.moment.fragments.length} ${m.moment.fragments.length === 1 ? 'fragment' : 'fragments'}${photoDescriptions(m.moment).map((d) => `. Photo: ${d}`).join('')}`,
+      'aria-label': `${no(i)}, ${m.place}, ${m.day}, ${m.tod}${m.sealed ? '' : ', still open'}. ${m.moment.fragments.length} ${m.moment.fragments.length === 1 ? 'fragment' : 'fragments'}${photoDescriptions(m.moment).map((d) => `. Photo: ${d}`).join('')}`,
       onclick: () => lift(trip, m, pin),
     }, h('span', { class: 'no' }, no(i)), face);
     sheet.append(pin);
@@ -131,7 +145,9 @@ export async function renderRoute(root, trip) {
   onLeave(() => landing?.finish());
   // the stop on screen first, then outward from it
   const here = Math.max(0, kept ? info.findIndex((m) => m.id === kept.momentId) : (renderRoute.lastAt?.[trip.id] ?? info.length - 1));
-  const stills = makeStills(trip, info.filter((m) => !m.fresh).sort((a, b) => Math.abs(a.i - here) - Math.abs(b.i - here)), pins, info, lands, sheet);
+  const reveals = makeReveals(info, pins, lands, sheet, travelTo, flash, kept);
+  const stills = makeStills(trip, info.filter((m) => m.sealed && !m.fresh).sort((a, b) => (b.reveal - a.reveal) || Math.abs(a.i - here) - Math.abs(b.i - here)), pins, info, lands, sheet, reveals);
+  info.filter((m) => m.reveal && m.fresh).forEach((m) => reveals.ready(m.id, null));
   startReading(trip, moments, kept);
   onLeave(() => stills.stop());
   record.addEventListener('click', () => (fan ? closeFan() : openFan(trip, record)));
@@ -218,7 +234,7 @@ let lifted = null;
 function lift(trip, m, from) {
   dropLift();
   const veil = h('div', { class: 'route-veil' });
-  const art = from.querySelector('.art').style.backgroundImage;
+  const art = from.querySelector('.art').style.backgroundImage || 'none';
   const words = m.words ? (m.words.type === 'quote' ? `“${m.words.text}”` : m.words.text) : '';
   const card = h('div', { class: 'route-lift', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lift-title' },
     h('div', { class: 'face' },
@@ -227,9 +243,12 @@ function lift(trip, m, from) {
         h('span', { class: 'label' }, `${no(m.i)} · ${m.day} · ${m.tod}`),
         h('h2', { id: 'lift-title' }, m.place),
         words ? h('p', {}, words.length > 140 ? `${words.slice(0, 140)}…` : words) : null,
+        m.open ? h('p', { class: 'lift-open' }, m.sealed ? 'Its postcard is being made.' : `Still here since ${m.since}. This postcard is made when you move on.`) : null,
         h('div', { class: 'acts' },
           h('button', { type: 'button', class: 'link', onclick: dropLift }, 'Back to all'),
-          h('button', { type: 'button', class: 'pop pop-green', 'data-shape': 'envelope', id: 'open-memory', onclick: () => { const pin = lifted?.from; dropLift(); openScene(trip, m, pin); } }, 'Open memory'),
+          m.open
+            ? (m.sealed ? null : h('button', { type: 'button', class: 'pop', 'data-shape': 'stamp', id: 'seal-now', onclick: async () => { dropLift(); await sealNow(trip.id, m.id); dispatchEvent(new HashChangeEvent('hashchange')); } }, 'Seal it now'))
+            : h('button', { type: 'button', class: 'pop pop-green', 'data-shape': 'envelope', id: 'open-memory', onclick: () => { const pin = lifted?.from; dropLift(); openScene(trip, m, pin); } }, 'Open memory'),
         ),
       ),
     ));
@@ -243,7 +262,7 @@ function lift(trip, m, from) {
   const key = (e) => { if (e.key === 'Escape') dropLift(); };
   veil.addEventListener('click', dropLift); addEventListener('keydown', key);
   lifted = { veil, card, from, key };
-  card.querySelector('#open-memory').focus();
+  (card.querySelector('#open-memory') || card.querySelector('#seal-now') || card.querySelector('.link')).focus();
 }
 function dropLift() {
   if (!lifted) return;
@@ -340,7 +359,7 @@ function airLayer() {
 }
 
 // ---- each Moment's picture: a still of its 3D scene (made one at a time while the route is idle) ----
-function makeStills(trip, todo, pins, info, lands, sheet) {
+function makeStills(trip, todo, pins, info, lands, sheet, reveals) {
   let frame = null, stopped = false, timer = 0;
   const onMessage = async (e) => {
     if (e.origin !== location.origin || e.data?.hither !== 'snapshot' || !(e.data.blob instanceof Blob)) return;
@@ -350,6 +369,7 @@ function makeStills(trip, todo, pins, info, lands, sheet) {
       const rec = (await db.getMoment(id)) || makeMoment({ tripId: trip.id, id });
       await db.putMoment({ ...rec, thumb: blob, thumbKey: key });
       const i = info.findIndex((m) => m.id === id), art = pins[i]?.querySelector('.art');
+      if (info[i]?.reveal) { reveals.ready(id, URL.createObjectURL(blob)); next(); return; }   // a newly sealed postcard: shown by its reveal
       if (art) {
         const url = URL.createObjectURL(blob), fresh = h('span', { class: 'art art-still', style: `background-image:url('${url}')` });
         art.after(fresh); fresh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced() ? 1 : 900, fill: 'forwards' }).onfinish = () => { art.remove(); };
@@ -415,4 +435,51 @@ function askToRead(trip) {
     ));
   document.body.append(veil, note);
   note.querySelector('.pop').focus();
+}
+
+// ---- a sealed Moment becomes its postcard on the route (ADR-0007): the pencil card fills with the painted picture,
+// the land around the stop appears, the stamp and postmark strike, and "ready" is said. One after another. ----
+function makeReveals(info, pins, lands, sheet, travelTo, flash, kept) {
+  const waiting = new Set(info.filter((m) => m.reveal).map((m) => m.id));
+  const queue = [];
+  let playing = false, told = false;
+  const startAfter = kept ? 2600 : 1400;
+  const t0 = performance.now();
+  function ready(id, url) {
+    if (!waiting.has(id)) return;
+    waiting.delete(id); queue.push({ id, url });
+    if (!told && queue.length + waiting.size > 1) { told = true; announceLater(flash, `${queue.length + waiting.size} postcards are ready`, 50); }
+    if (!playing) setTimeout(play, Math.max(0, startAfter - (performance.now() - t0)));
+  }
+  async function play() {
+    if (playing || !queue.length) return;
+    playing = true;
+    const { id, url } = queue.shift();
+    const i = info.findIndex((m) => m.id === id), m = info[i], pin = pins[i];
+    if (!pin || !pin.isConnected) { playing = false; return; }
+    let src = url;
+    if (!src) { const rec = await db.getMoment(id); src = rec?.thumb ? URL.createObjectURL(rec.thumb) : null; }
+    travelTo(i);
+    await new Promise((r) => setTimeout(r, reduced() ? 0 : 900));
+    const blank = pin.querySelector('.art-open');
+    const art = h('span', { class: 'art art-still', style: src ? `background-image:url('${src}')` : '' });
+    if (blank) blank.replaceWith(art);
+    pin.classList.remove('open'); pin.classList.add('sealed', 'has-still');
+    if (src) m.art = `url('${src}')`;
+    const land = lands[i], cut = land?.querySelector('.land-cut');
+    if (cut && src) { cut.style.backgroundImage = `url('${src}')`; land.hidden = false; }
+    const drawn = sheet.querySelector(`.stop-hills[data-stop="${i}"]`); if (drawn && src) drawn.style.display = 'none';
+    if (!reduced()) {
+      art.animate([{ opacity: 0, filter: 'grayscale(1) contrast(.7)' }, { opacity: 1, filter: 'none' }], { duration: 1400, easing: 'ease-out' });
+      land?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1400 });
+      pin.querySelector('.pin-stamp')?.animate([{ transform: 'scale(1.8) rotate(-14deg)', opacity: 0 }, { transform: 'scale(.92) rotate(4deg)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 900, easing: 'cubic-bezier(.3,1.4,.5,1)', fill: 'backwards' });
+      pin.querySelector('.pin-pm')?.animate([{ transform: 'scale(1.4)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: 1350, easing: 'ease-out', fill: 'backwards' });
+      pin.animate([{ translate: '0 0' }, { translate: '0 4px', offset: 0.6 }, { translate: '0 0' }], { duration: 300, delay: 1350 });
+    }
+    announceLater(flash, `Your postcard from ${m.place} is ready`, reduced() ? 0 : 1200);
+    m.reveal = false; m.open = false;
+    await markRevealed(id);
+    setTimeout(() => { playing = false; play(); }, reduced() ? 300 : 3200);
+  }
+  return { ready };
 }

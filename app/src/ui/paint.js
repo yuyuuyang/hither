@@ -104,7 +104,8 @@ export function routeSVG(MW, MH, stops, stopsInfo, { title, subtitle }) {
   // around each stop, torn-paper hills in that Moment's colours, cut-paper trees, its sun
   stopsInfo.forEach((m, i) => {
     const [x, y] = stops[i], P = PAL[m.mood] || PAL.calm, id = `r${m.mood}`, side = x > MW / 2 ? -1 : 1, bx = x + side * 120;
-    out.push(`<g class="stop-hills" data-stop="${i}"${m.still ? ' display="none"' : ''}>`);
+    // an open Moment's land is only a faint pencil sketch until its postcard is made (ADR-0007)
+    out.push(`<g class="stop-hills${m.open ? ' sketch' : ''}" data-stop="${i}"${m.still ? ' display="none"' : ''}>`);
     out.push(`<circle cx="${bx + side * 60}" cy="${y - 150}" r="${20 + r() * 10}" fill="${P.sun}" opacity=".92" filter="url(#cut${id})"/>`);
     for (let k = 0; k < 3; k++) {
       const w = 330 - k * 40, h = 70 - k * 12, cx = bx + (r() - 0.5) * 50, base = y + 10 + k * 26, ph = r() * 6, n = 40, top = [], rim = [];

@@ -4,6 +4,7 @@
 import { makeTrip, makeFragment } from '../model/records.js';
 import * as db from '../store/db.js';
 import { saveFragment } from '../store/save.js';
+import { sealDue } from '../store/seal.js';
 
 const TZ = 120; // South Africa, UTC+2
 const at = (day, hh, mm) => `2026-11-${String(day).padStart(2, '0')}T${String(hh - 2).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00.000Z`;
@@ -24,7 +25,8 @@ export async function addDemoTrip() {
   for (const t of extra) await db.deleteTripAndContents(t.id);
   if (extra.length) console.info(`[demo] cleared ${extra.length} old demo ${extra.length === 1 ? 'copy' : 'copies'}`);
   // ?demo opens the demo trip already on this phone (its pictures are kept); ?demo=new makes a fresh copy
-  if (keep && new URLSearchParams(location.search).get('demo') !== 'new') { if (!keep.demo) await db.putTrip({ ...keep, demo: true }); return keep; }
+  // the demo's moments are all in the past: sealed, with no reveal
+  if (keep && new URLSearchParams(location.search).get('demo') !== 'new') { if (!keep.demo) await db.putTrip({ ...keep, demo: true }); await sealDue(keep.id, { quietAll: true }); return keep; }
   if (keep) await db.deleteTripAndContents(keep.id);   // ?demo=new replaces it
   const trip = { ...makeTrip({ name: 'Savannah' }), demo: true };
   await db.putTrip(trip);
@@ -44,5 +46,6 @@ export async function addDemoTrip() {
     { type: 'reflection', text: '[Sample words] The sky that day was enormous, and the plain ran all the way to the mountains.', place: plain, time: at(14, 13, 0) },
   ];
   for (const f of F) await saveFragment(makeFragment({ tripId: trip.id, tzOffsetMinutes: TZ, ...f }));
+  await sealDue(trip.id, { quietAll: true });
   return trip;
 }

@@ -858,3 +858,15 @@ body { font-size: 18px; }
 .capture-veil.on { opacity: 1; }
 .capture-layer { position: fixed; inset: 0; z-index: 39; display: flex; flex-direction: column; justify-content: flex-end; overflow-y: auto; overscroll-behavior: contain; }
 .capture-layer .capture-sheet { flex: none; }
+
+/* an open Moment (ADR-0007): a blank cream card, the place in pencil, "still here"; its land a faint pencil sketch */
+.pin .art-open { display: grid; place-content: center; gap: 4px; text-align: center; aspect-ratio: 4/3; background: repeating-linear-gradient(transparent 0 17px, rgb(160 140 110 / .18) 17px 18px), #f8f3e8; box-shadow: inset 0 0 0 1px rgb(160 140 110 / .25); }
+.pin .pencil-place { font: italic 400 22px/1.1 var(--display); color: #6a5c4c; opacity: .85; }
+.pin .pencil-since { font: italic 13px var(--serif); color: #8a7c6a; }
+.pin.open .cap { opacity: .6; }
+.route-lift .lift-open { font: italic 15px/1.4 var(--serif); color: #5f5040; }
+/* a sealed postcard: a small perforated stamp and its postmark on the picture's corner */
+.pin .pin-stamp, .pin .pin-pm { position: absolute; pointer-events: none; display: none; }
+.pin.sealed .pin-stamp { display: block; top: 9px; right: 9px; width: 22px; height: 27px; background: linear-gradient(#a9c0cc, #7f9aab); outline: 2px dotted #fbf7ef; outline-offset: -2px; box-shadow: 0 0 0 1px rgb(52 48 42 / .2); }
+.pin.sealed .pin-pm { display: block; top: 16px; right: 22px; width: 30px; height: 30px; border: 1.5px solid rgb(107 53 80 / .55); border-radius: 50%; }
+.stop-hills.sketch { opacity: .3; filter: grayscale(.7); }

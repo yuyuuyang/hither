@@ -7,6 +7,7 @@ import { placeLabel } from '../model/book.js';
 import { phoneOffsetMinutes, toLocalInputValue, fromLocalInputValue, normaliseTime, lastKnownZone, zoneLabel, shortWhen } from '../model/time.js';
 import * as db from '../store/db.js';
 import { saveFragment } from '../store/save.js';
+import { sealDue } from '../store/seal.js';
 import { getHere, within, findPlace, confidenceWords } from '../capture/place.js';
 import { readPhotoInfo, shrinkImage } from '../capture/image.js';
 import {
@@ -144,6 +145,7 @@ async function buildCapture(trip, type, { overlay, close, collect = (fn) => fn()
   const builders = { image: imageForm, sound: soundForm, quote: quoteForm, reflection: reflectionForm, sense: senseForm };
   if (!builders[type]) { if (!overlay) replaceWith(tripHash(trip)); return null; }
   const tripFragments = await db.listFragments(trip.id);
+  const sealedIds = new Set((await db.listMoments(trip.id)).filter((m) => m.sealedAt).map((m) => m.id));
   const error = h('p', { class: 'form-error', role: 'alert' });
   const status = h('p', { class: 'hint', role: 'status' });
   const save = h('button', { class: 'btn btn-primary', type: 'submit' }, '');
@@ -151,7 +153,7 @@ async function buildCapture(trip, type, { overlay, close, collect = (fn) => fn()
   // runs on every way out, including the back button; over the route it runs when the sheet closes.
   const { where, joins, spec } = collect(() => {
     const where = placeTimeEditor({ tripFragments, locate: true });
-    const joins = joinsLine(trip, tripFragments, where);
+    const joins = joinsLine(trip, tripFragments, where, sealedIds);
     const spec = builders[type]({ where, error, status, save });
     return { where, joins, spec };
   });
@@ -169,6 +171,7 @@ async function buildCapture(trip, type, { overlay, close, collect = (fn) => fn()
       const fragment = makeFragment({ tripId: trip.id, type, ...fields, ...pt });
       const before = new Set(tripFragments.map((f) => f.momentId).filter(Boolean));
       const saved = await saveFragment(fragment, { choice: joins.choice() });
+      await sealDue(trip.id, { savedInto: saved.momentId });   // moving on ends the other open moments (ADR-0007)
       kept = { momentId: saved.momentId, fragmentId: saved.id, isNew: !before.has(saved.momentId) };
       if (overlay) close(true); else replaceWith(tripHash(trip));
     } catch (err) {
@@ -206,7 +209,7 @@ async function buildCapture(trip, type, { overlay, close, collect = (fn) => fn()
 
 // "Joins No. 03, Fushimi Inari · Change" (ticket 14): where the fragment will go, said before saving.
 // The app's guess (same place within about an hour) is chosen; Change offers the latest moments or a new one.
-function joinsLine(trip, tripFragments, where) {
+function joinsLine(trip, tripFragments, where, sealedIds = new Set()) {
   const moments = momentsFromFragments(tripFragments);
   const label = (m) => `No. ${String(moments.indexOf(m) + 1).padStart(2, '0')}, ${placeLabel(m.place)}`;
   let picked = null; // null: the app's guess
@@ -215,7 +218,8 @@ function joinsLine(trip, tripFragments, where) {
   const pick = h('div', { class: 'joins-pick', id: 'joins-pick', role: 'group', 'aria-label': 'Where this fragment goes', hidden: true });
   const guess = () => {
     const pt = where.peek();
-    return chooseMomentFor({ id: '_new', ...pt }, tripFragments);
+    const g = chooseMomentFor({ id: '_new', ...pt }, tripFragments);
+    return g && sealedIds.has(g) ? null : g;   // a sealed moment is only joined when the person chooses it
   };
   const target = () => picked ?? guess() ?? 'new';
   function refresh() {
@@ -238,7 +242,7 @@ function joinsLine(trip, tripFragments, where) {
   return {
     el: moments.length ? h('div', { class: 'joins' }, h('p', { class: 'joins-line' }, text, ' · ', toggle), pick) : null,
     /** The person's pick, or null to let the rule decide when saving. */
-    choice: () => picked,
+    choice: () => picked ?? (target() === 'new' ? 'new' : null),
   };
 }
 
