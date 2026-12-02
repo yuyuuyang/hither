@@ -979,3 +979,14 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .frag-ask-acts { display: flex; justify-content: flex-end; gap: 16px; }
 .frag-ask .frag-remove-yes { color: #8a2f2a !important; font-weight: 600; }
 .frag-all { justify-items: start; }
+/* while editing, the name is a field in place: a dashed underline and a small pencil show it can be typed into */
+.editing .trip-open .trip-name { display: none; }
+.trip-name-edit { display: grid; justify-items: center; gap: 2px; margin-top: -6px; cursor: text; position: relative; }
+.trip-name-edit[hidden] { display: none; }
+.trip-name-input { width: min(190px, 56vw); border: 0; border-bottom: 1.5px dashed #9f9078; background: rgb(251 247 239 / .6); text-align: center; font: 22px var(--display); color: #2b211a; padding: 2px 22px 2px 6px; }
+.trip-name-input:hover { border-bottom-color: #3a2a1f; }
+.trip-name-input:focus { outline: none; border-bottom: 1.5px solid #3a2a1f; background: #fbf7ef; }
+.trip-pencil { position: absolute; right: calc(50% - min(95px, 28vw) + 4px); top: 6px; font-size: 15px; color: #7a6a58; pointer-events: none; }
+.trip-name-edit em { font-size: 14px; color: #5f5040; }
+.renamed .trip-name-input { animation: saved .9s ease-out; }
+@keyframes saved { 0% { background: #e9dfc4; } 100% { background: rgb(251 247 239 / .6); } }

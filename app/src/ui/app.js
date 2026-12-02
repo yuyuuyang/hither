@@ -119,7 +119,14 @@ async function renderHome(root) {
           }, 'aria-label': `${t.name}, ${month}. ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}` },
             stack, h('span', { class: 'trip-name' }, t.name, h('em', {}, month))),
           // the × on the stack's corner, shown while editing
-          h('button', { type: 'button', class: 'trip-x', hidden: true, 'aria-label': `Remove ${t.name}`, onclick: () => confirmRemove(root, t, a) }, '×'));
+          h('button', { type: 'button', class: 'trip-x', hidden: true, 'aria-label': `Remove ${t.name}`, onclick: () => confirmRemove(root, t, a) }, '×'),
+          // while editing, the name itself is a field (dashed underline and a pencil say so): Enter or leaving it saves
+          h('label', { class: 'trip-name-edit', hidden: true },
+            h('span', { class: 'visually-hidden' }, `Name of ${t.name}`),
+            h('input', { type: 'text', class: 'trip-name-input', value: t.name, maxlength: '80', autocomplete: 'off', spellcheck: 'false', onchange: (e) => renameTrip(e.currentTarget, t, a, month),
+              onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.value = t.name; e.currentTarget.blur(); } } }),
+            h('span', { class: 'trip-pencil', 'aria-hidden': 'true' }, '✎'),
+            h('em', {}, month)));
       })),
       h('div', { class: 'start-actions' },
         h('button', { type: 'button', class: 'landing-enter', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
@@ -136,7 +143,7 @@ async function renderHome(root) {
   function editing() { return main.classList.contains('editing'); }
   function setEditing(on) {
     main.classList.toggle('editing', on);
-    main.querySelectorAll('.trip-x').forEach((b) => { b.hidden = !on; });
+    main.querySelectorAll('.trip-x, .trip-name-edit').forEach((b) => { b.hidden = !on; });
     editBtn.hidden = !on;
   }
   main.addEventListener('pointerdown', (e) => {
@@ -148,12 +155,24 @@ async function renderHome(root) {
   main.addEventListener('pointermove', (e) => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) cancel(); });
   main.addEventListener('pointerup', cancel); main.addEventListener('pointercancel', cancel);
   main.addEventListener('contextmenu', (e) => { if (e.target.closest('.trip-open')) e.preventDefault(); });   // no long-press menu on the link
-  main.addEventListener('click', (e) => { if (editing() && !e.target.closest('.trip-open, .trip-x, .trips-edit, #start-trip')) setEditing(false); });
+  main.addEventListener('click', (e) => { if (editing() && !e.target.closest('.trip-open, .trip-x, .trip-name-edit, .trips-edit, #start-trip')) setEditing(false); });
   const onKey = (e) => {
-    if (e.key === 'Escape' && editing()) setEditing(false);
+    if (e.key === 'Escape' && editing() && !document.activeElement?.closest?.('.trip-name-edit')) setEditing(false);
     const open = (e.key === 'Delete' || e.key === 'Backspace') && document.activeElement?.closest?.('.trip-open');
     if (open) { e.preventDefault(); open.parentElement.querySelector('.trip-x').click(); }
   };
+  async function renameTrip(input, t, a, month) {
+    const v = input.value.trim(), li = input.closest('li');
+    if (!v || v === t.name) { input.value = t.name; return; }   // an empty name keeps the old one
+    try { const fresh = (await db.getTrip(t.id)) || t; await db.putTrip({ ...fresh, name: v }); }
+    catch (x) { console.error(x); input.value = t.name; return; }
+    t.name = v; input.value = v;
+    li.querySelector('.trip-name').firstChild.textContent = v;
+    li.querySelector('.trip-open').setAttribute('aria-label', `${v}, ${month}. ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}`);
+    li.querySelector('.trip-x').setAttribute('aria-label', `Remove ${v}`);
+    li.querySelector('.trip-name-edit .visually-hidden').textContent = `Name of ${v}`;
+    li.classList.add('renamed'); setTimeout(() => li.classList.remove('renamed'), 900);
+  }
   addEventListener('keydown', onKey); onLeave(() => removeEventListener('keydown', onKey));
 }
 
