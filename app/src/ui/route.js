@@ -67,13 +67,13 @@ export async function renderRoute(root, trip) {
   const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
   // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
   info.forEach((m) => {
-    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v14`;
+    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v13`;
     const rec = records.get(m.id);
     m.sealed = !!rec?.sealedAt;                       // open while the person is still there (ADR-0007)
     m.reveal = m.sealed && rec.revealed === false;    // sealed, not yet shown becoming its postcard
     m.fresh = !!rec?.thumb && rec.thumbKey === m.key;
-    m.still = m.sealed && !m.reveal && /\|v(9|10|11|12|13|14)$/.test(rec?.thumbKey || '') ? rec.thumb : null;
-    m.mask = m.still && rec.thumbBox ? { blob: rec.thumbMask || null, box: rec.thumbBox } : null;   // a room: its cut-out follows the served table   // pictures from before v9 may be black   // open and unrevealed cards show no picture yet
+    m.still = m.sealed && !m.reveal && /\|v(9|10|11|12|13)$/.test(rec?.thumbKey || '') ? rec.thumb : null;
+    m.mask = m.still && rec.thumbMask && rec.thumbBox ? { blob: rec.thumbMask, box: rec.thumbBox } : null;   // a room: its cut-out follows the served table   // pictures from before v9 may be black   // open and unrevealed cards show no picture yet
     m.open = !m.sealed || m.reveal;                   // drawn as the blank pencil card
     m.since = formatInZone(m.moment.start, m.moment.fragments[0].tzOffsetMinutes, { hour: 'numeric', minute: '2-digit' });
   });
@@ -97,7 +97,7 @@ export async function renderRoute(root, trip) {
       : h('span', { class: 'land-cut', style: `clip-path:${L.clip};-webkit-clip-path:${L.clip};${bg}` });
     const el = h('span', { class: 'stop-land', 'data-form': form, 'aria-hidden': 'true', style: `left:${L.left}px;top:${L.top}px;width:${L.width}px;height:${L.height}px`, hidden: m.still ? null : true }, ...[].concat(inner));
     el._L = L; el._side = stops[i][0] > MW / 2 ? -1 : 1;
-    if (m.mask) cutAlong(el, m.mask.blob ? blobUrl(m.mask.blob) : null, m.mask.box);
+    if (m.mask) cutAlong(el, blobUrl(m.mask.blob), m.mask.box);
     sheet.insertBefore(el, lines);
     return el;
   });
@@ -385,21 +385,13 @@ const LAYERS = [['mountains', 1, 0], ['mountains', 0.72, 1], ['hills', 0.42, 2]]
 // along the skyline of its own ridges and trees. Other land keeps its drawn outline.
 function cutAlong(land, maskUrl, box) {
   if (land.dataset.form === 'indoors') return shapeCut(land, maskUrl, box);
-  if (land.dataset.form !== 'hills' || !Array.isArray(box?.line)) return;
-  // the range's own top edge, from the skyline the scene traced, mapped into the cut's box (the picture is drawn to
-  // cover it, centred, 34% down); its flanks come down to the ground at both ends, so it stands as one range of
-  // paper with a crisp cut edge, like the mountains
-  const BW = 640, BH = 230, ar = box.ar, bgW = ar >= BW / BH ? BH * ar : BW, bgH = ar >= BW / BH ? BH : BW / ar;
-  const offX = (BW - bgW) / 2, offY = (BH - bgH) * 0.34, pts = [];
-  const at = box.line.map((yf, k) => [(offX + k / (box.line.length - 1) * bgW) / BW, 1 - (offY + yf * bgH) / BH]).filter(([u]) => u >= 0.03 && u <= 0.97);
-  // the curve kept, stretched to stand as tall as the mountains: lowest point near the foot, highest near the top
-  const lo = Math.min(...at.map(([, v]) => v)), hi = Math.max(...at.map(([, v]) => v)), span = Math.max(0.04, hi - lo);
-  at.forEach(([u, v]) => {
-    const tall = 0.22 + (v - lo) / span * 0.66, flank = 0.06 + Math.min(u - 0.03, 0.97 - u) * 2.6;
-    pts.push(`${(u * 100).toFixed(1)}% ${((1 - Math.max(0.05, Math.min(0.95, tall, flank))) * 100).toFixed(1)}%`);
-  });
-  const clip = `polygon(3% 100%, ${pts.join(', ')}, 97% 100%)`;
-  Object.assign(land.querySelector('.land-cut').style, { clipPath: clip, webkitClipPath: clip, maskImage: '', webkitMaskImage: '' });
+  if (land.dataset.form !== 'hills') return;
+  // the skyline, faded into the paper at the bottom and at both ends
+  const url = `url('${maskUrl}')`, down = 'linear-gradient(#000 70%, transparent)', ends = 'linear-gradient(to right, transparent, #000 14%, #000 86%, transparent)';
+  const st = land.querySelector('.land-cut').style;
+  Object.assign(st, { clipPath: 'none', webkitClipPath: 'none', maskImage: `${url}, ${down}, ${ends}`, webkitMaskImage: `${url}, ${down}, ${ends}`,
+    maskSize: 'cover, 100% 100%, 100% 100%', webkitMaskSize: 'cover, 100% 100%, 100% 100%', maskPosition: 'center 34%, 0 0, 0 0', webkitMaskPosition: 'center 34%, 0 0, 0 0',
+    maskRepeat: 'no-repeat', webkitMaskRepeat: 'no-repeat', maskComposite: 'intersect', webkitMaskComposite: 'source-in' });
 }
 
 // A room's cut-out on the route: a large torn-paper piece of its picture around the served table set (the box the
@@ -429,10 +421,10 @@ function makeStills(trip, todo, pins, info, lands, sheet, reveals) {
     frame?.remove(); frame = null;
     try {
       const rec = (await db.getMoment(id)) || makeMoment({ tripId: trip.id, id });
-      const shaped = !!box;
-      await db.putMoment({ ...rec, thumb: blob, thumbKey: key, thumbMask: mask instanceof Blob ? mask : null, thumbBox: box || null });
+      const shaped = mask instanceof Blob && Array.isArray(box);
+      await db.putMoment({ ...rec, thumb: blob, thumbKey: key, thumbMask: shaped ? mask : null, thumbBox: shaped ? box : null });
       const i = info.findIndex((m) => m.id === id), art = pins[i]?.querySelector('.art');
-      if (shaped && lands[i]) cutAlong(lands[i], mask instanceof Blob ? URL.createObjectURL(mask) : null, box);
+      if (shaped && lands[i]) cutAlong(lands[i], URL.createObjectURL(mask), box);
       if (info[i]?.reveal) { reveals.ready(id, URL.createObjectURL(blob)); next(); return; }   // a newly sealed postcard: shown by its reveal
       if (art) {
         const url = URL.createObjectURL(blob), fresh = h('span', { class: 'art art-still', style: `background-image:url('${url}')` });

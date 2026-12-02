@@ -600,7 +600,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v14`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v13`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
   // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
   // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
   // keeps its drawn hills).
@@ -624,11 +624,7 @@ if (SNAP) {
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(el, 0, 0);
     const img = g.getImageData(0, 0, W, Hh), d = img.data; let x0 = W, y0 = Hh, x1 = 0, y1 = 0;
     for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, a = d[i]; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a > 40 ? 255 : 0; if (a > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
-    if (below) {   // the skyline: for each of 64 steps across, how far down the picture the ridges' top edge is
-      const line = Array.from({ length: 64 }, (_, k) => { const x = Math.round(k / 63 * (W - 1)); let y = 0; while (y < Hh && !d[(y * W + x) * 4 + 3]) y++; return +(y / Hh).toFixed(4); });
-      S.overrideMaterial = null; S.background = bg; S.fog = fog; shown.forEach((v, ch) => { ch.visible = v; }); white.dispose();
-      return { canvas: null, box: { ar: W / Hh, line } };
-    }
+    if (below) for (let x = 0; x < W; x++) { let on = false; for (let y = 0; y < Hh; y++) { const i = (y * W + x) * 4; if (d[i + 3]) on = true; else if (on) d[i + 3] = 255; } }
     g.putImageData(img, 0, 0);
     S.overrideMaterial = null; S.background = bg; S.fog = fog; shown.forEach((v, ch) => { ch.visible = v; }); white.dispose();
     return x1 > x0 ? { canvas: c, box: [x0 / W, y0 / Hh, (x1 + 1) / W, (y1 + 1) / Hh, W / Hh] } : null;
@@ -639,7 +635,7 @@ if (SNAP) {
     H.renderer.domElement.toBlob((blob) => {
       const cut = OUTSIDE.length ? outsideMask(OUTSIDE, false) : SKYLINE.length ? outsideMask(SKYLINE, true) : null;
       const send = (mask) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob, mask, box: cut?.box }, location.origin);
-      if (cut?.canvas) cut.canvas.toBlob(send, 'image/png'); else send(null);
+      if (cut) cut.canvas.toBlob(send, 'image/png'); else send(null);
     }, 'image/jpeg', 0.86);
   };
   setTimeout(take, 2300);   // the pieces have risen by then
