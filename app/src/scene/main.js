@@ -91,7 +91,7 @@ const ROOM = (() => {
 })();
 const wallPhoto = photos.find((x) => x.img && x.f.imageKind !== 'object');
 // a meal out: an indoor moment about food or a restaurant gets dining tables and chairs, and its dish is served on one
-const DINING = form === 'indoors' && (/\b(dinner|lunch|breakfast|brunch|meal|steak|menu|dish|plate|restaurant|caf[eé]|bistro|diner|food|ate|eat|tasted?|waiter|served)\b/i.test(`${place} ${M.fragments.map((f) => f.text || '').join(' ')}`) || photos.some((x) => x.f.imageKind === 'object'));
+const DINING = form === 'indoors' && (/\b(dinner|lunch|breakfast|brunch|meal|steak|menu|dish|plate|restaurant|caf[eé]|bistro|diner|food|ate|eat|tasted?|waiter|served)\b/i.test(`${place} ${M.fragments.map((f) => f.text || '').join(' ')}`) || photos.some((x) => x.f.imageKind === 'object' && /\b(food|dish|plate|meal|meat|steak|pan|bowl of|served|grilled|soup|rice|noodles|curry|dessert|cake|pizza|burger)\b/i.test(x.f.aiResult?.description || '')));   // an object photo counts only when the AI saw food in it
 const TABLES = [[-20, -6.5], [0, -6.5], [20, -6.5]];   // x, z of each dining table; the dish goes on the middle one
 // the dish served on the middle table: its photo cut along the AI's outline, standing on the tabletop
 // without the AI's trace yet (offline, or not read), a dish is cut as an oval around the middle of its photo: plates are round

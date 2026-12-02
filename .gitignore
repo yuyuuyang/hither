@@ -26,3 +26,6 @@ agent-team.zip
 
 # the student's own photos for the demo trip (not committed until they decide)
 app/public/demo/
+
+# Saved AI readings on the dev server (this computer only)
+app/.reading-cache/

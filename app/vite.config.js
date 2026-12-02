@@ -1,5 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 
 // Everything (three.js and the papercraft kit) is bundled from local files,
 // so the app never loads code from a CDN (spec R30).
@@ -11,8 +13,24 @@ const devReadApi = (mode) => ({
   configureServer(server) {
     const env = loadEnv(mode, process.cwd(), '');
     if (env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_API_KEY) process.env.ANTHROPIC_API_KEY = env.ANTHROPIC_API_KEY;
+    // Every reading the dev server gets is remembered in app/.reading-cache/ (git-ignored, this computer only), keyed by
+    // the exact request and the current api/read.js: the same fragment read again (a fresh test browser, another
+    // address, a phone on the Wi-Fi) gets the saved answer at once and costs nothing. Editing api/read.js starts afresh.
+    const CACHE = resolve(process.cwd(), '.reading-cache');
     server.middlewares.use('/api/read', async (req, res) => {
       const { default: handler } = await server.ssrLoadModule('/api/read.js');
+      if (req.method !== 'POST') return handler(req, res);
+      const chunks = []; for await (const c of req) chunks.push(c);
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const key = createHash('sha256').update(readFileSync(resolve(process.cwd(), 'api/read.js'))).update(raw).digest('hex');
+      const file = resolve(CACHE, `${key}.json`);
+      if (existsSync(file)) { res.statusCode = 200; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('X-Hither-Cache', 'hit'); return res.end(readFileSync(file)); }
+      try { req.body = JSON.parse(raw); } catch { req.body = raw; }
+      const end = res.end.bind(res);
+      res.end = (body, ...rest) => {   // keep only good answers
+        if (res.statusCode === 200 && body) { try { mkdirSync(CACHE, { recursive: true }); writeFileSync(file, body); } catch { /* a cache miss next time */ } }
+        return end(body, ...rest);
+      };
       return handler(req, res);
     });
   },
