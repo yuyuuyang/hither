@@ -1,6 +1,6 @@
 # 14 Record a moment: fan and the "Joins" line
 
-Status: built, waiting for review (2026-12-01, not committed)
+Status: built, waiting for review (2026-12-01)
 Blocked by: 13
 Requirements: R1-R5; decided 2026-12-01 (joins line with Change amends R5)
 Built from: the prototype's fan (`openFan`, `choose`) and sheet

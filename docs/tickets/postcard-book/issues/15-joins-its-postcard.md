@@ -1,6 +1,6 @@
 # 15 A kept fragment joins its postcard
 
-Status: built, waiting for review (2026-12-01, not committed)
+Status: built, waiting for review (2026-12-01)
 Blocked by: 13, 14
 Requirements: decided 2026-12-01 (proposal accepted)
 Built from: the prototype's `joinMoment` and `flyTo`

@@ -1,6 +1,6 @@
 # 17 A Moment's scene in 3D
 
-Status: built, waiting for review (2026-12-01, not committed)
+Status: built, waiting for review (2026-12-01)
 Blocked by: 13
 Requirements: R9, R10, R11 (in part), R27, R30; decided by the student 2026-12-01: 3D, with the journal prototype's layout and interactions and the home route's look
 Replaces: 05, 07 (and the 3D part of 08)

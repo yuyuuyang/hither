@@ -1,6 +1,6 @@
 # 16 Landing
 
-Status: built, waiting for review (2026-12-01, not committed)
+Status: built, waiting for review (2026-12-01)
 Blocked by: 13
 Built from: the prototype's `intro()` (with the 2026-12-01 performance fixes)
 

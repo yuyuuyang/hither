@@ -1,6 +1,6 @@
 # 13 Home route
 
-Status: built, waiting for review (2026-12-01, not committed)
+Status: built, waiting for review (2026-12-01)
 Blocked by: none
 Requirements: R6, R7, R15; decided 2026-12-01 (the prototype is the target; one trip at a time, switched from a list)
 Built from: `docs/develop/prototypes/journal/` (home map: `journeyStops`, `journeySVG`, `renderMap`, `mapTick`)
