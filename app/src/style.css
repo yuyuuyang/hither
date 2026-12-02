@@ -751,8 +751,6 @@ input[type='datetime-local'].field::-webkit-calendar-picker-indicator { opacity:
 .stop-land { position: absolute; display: block; filter: drop-shadow(-1px -1.5px 0 rgb(255 250 240 / .9)) drop-shadow(4px 9px 8px rgb(58 42 31 / .25)); pointer-events: none; }
 .stop-land[hidden] { display: none; }
 .land-cut { position: absolute; inset: 0; background-size: cover; background-position: center 34%; mask-image: linear-gradient(#000 70%, transparent); -webkit-mask-image: linear-gradient(#000 70%, transparent); }
-/* a building: the picture is its open front, the room seen inside; whole down to the ground, the tables in view */
-.stop-land[data-form="indoors"] .land-cut { mask-image: none; -webkit-mask-image: none; background-position: center 72%; }
 /* the scene picture already holds the pieces, so the small stickers stay off */
 .pin.has-still .piece-small:not(.reading) { display: none; }
 /* mountain shapes: a soft pale haze over their upper part, so the peaks read as misty (the look the student picked) */

@@ -570,8 +570,10 @@ H.setCameraController((time, dt, { camera, target, lights, fitShadow, setFocus, 
   look.x += (look.tx - look.x) * (1 - Math.exp(-dt * 3)); look.y += (look.ty - look.y) * (1 - Math.exp(-dt * 3));
   const settle = reduced ? 0 : Math.max(0, 1 - time / 2.6), e = settle * settle * (3 - 2 * settle);   // a slow push in on opening
   // the picture for the route: a wider view from higher up, the sky, all the hills, the river and the pieces
-  const p = SNAP ? 0.4 : pitch + e * 0.22 + look.y * 0.05, d = SNAP ? 78 : dist + e * 10;
-  target.set(pan + look.x * 1.5, SNAP ? 7 : 4.5, SNAP ? -12 : -10);
+  // a room keeps the inside view, so its postcard looks like the room you walk into
+  const WIDE = SNAP && !INDOOR;
+  const p = WIDE ? 0.4 : pitch + e * 0.22 + look.y * 0.05, d = WIDE ? 78 : dist + e * 10;
+  target.set(pan + look.x * 1.5, WIDE ? 7 : 4.5, WIDE ? -12 : -10);
   camera.position.set(pan + Math.sin(time * 0.2) * 0.3 + look.x * 3, target.y + Math.sin(p) * d + Math.sin(time * 0.15) * 0.25, target.z + Math.cos(p) * d);
   camera.lookAt(target);
   setFocus(pan, 2, -5);
@@ -592,7 +594,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v10`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v11`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
   // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
   // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
   // keeps its drawn hills).

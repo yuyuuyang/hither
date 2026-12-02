@@ -38,7 +38,7 @@ export function describeMoment(m, i) {
   const words = m.fragments.find((f) => f.type === 'reflection' || f.type === 'quote');
   return {
     id: m.id, i, moment: m, place: momentName(m), named: m.fragments.some((f) => (f.place?.name || '').trim()), tod, mood: moodOfMoment(m, tod),
-    day: formatInZone(m.start, tz, { day: 'numeric', month: 'short' }), photo, words, form: landformFor(m),
+    day: formatInZone(m.start, tz, { day: 'numeric', month: 'short' }), photo, words,
   };
 }
 
@@ -67,12 +67,12 @@ export async function renderRoute(root, trip) {
   const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
   // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
   info.forEach((m) => {
-    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v10`;
+    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v11`;
     const rec = records.get(m.id);
     m.sealed = !!rec?.sealedAt;                       // open while the person is still there (ADR-0007)
     m.reveal = m.sealed && rec.revealed === false;    // sealed, not yet shown becoming its postcard
     m.fresh = !!rec?.thumb && rec.thumbKey === m.key;
-    m.still = m.sealed && !m.reveal && /\|v(9|10)$/.test(rec?.thumbKey || '') ? rec.thumb : null;   // pictures from before v9 may be black   // open and unrevealed cards show no picture yet
+    m.still = m.sealed && !m.reveal && /\|v(9|10|11)$/.test(rec?.thumbKey || '') ? rec.thumb : null;   // pictures from before v9 may be black   // open and unrevealed cards show no picture yet
     m.open = !m.sealed || m.reveal;                   // drawn as the blank pencil card
     m.since = formatInZone(m.moment.start, m.moment.fragments[0].tzOffsetMinutes, { hour: 'numeric', minute: '2-digit' });
   });

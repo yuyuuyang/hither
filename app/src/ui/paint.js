@@ -105,12 +105,6 @@ export function routeSVG(MW, MH, stops, stopsInfo, { title, subtitle }) {
   stopsInfo.forEach((m, i) => {
     const [x, y] = stops[i], P = PAL[m.mood] || PAL.calm, id = `r${m.mood}`, side = x > MW / 2 ? -1 : 1, bx = x + side * 120;
     // an open Moment's land is only a faint pencil sketch until its postcard is made (ADR-0007)
-    if (m.form === 'indoors') {   // a building: its front wall is the drawn part the postcard picture replaces (the room seen inside)
-      const sk = m.open ? ' sketch' : '', { back, front, roof } = placeHouse(bx, y, side, m, id, r, i);
-      out.push(`<g class="house${sk}">${back}</g><g class="stop-hills${sk}" data-stop="${i}"${m.still ? ' display="none"' : ''}>${front}</g><g class="house${sk}">${roof}</g>`);
-      if (m.day && (i === 0 || stopsInfo[i - 1].day !== m.day)) out.push(dayLabel(x, y, MW, m.day));
-      return;
-    }
     out.push(`<g class="stop-hills${m.open ? ' sketch' : ''}" data-stop="${i}"${m.still ? ' display="none"' : ''}>`);
     out.push(`<circle cx="${bx + side * 60}" cy="${y - 150}" r="${20 + r() * 10}" fill="${P.sun}" opacity=".92" filter="url(#cut${id})"/>`);
     for (let k = 0; k < 3; k++) {
@@ -124,57 +118,12 @@ export function routeSVG(MW, MH, stops, stopsInfo, { title, subtitle }) {
       out.push(`<g filter="url(#cut${id})"><path d="M${cx - w},${base + 30} L${rim.join(' L')} L${cx + w},${base + 30} Z" fill="${P.rim}"/><path d="M${cx - w},${base + 30} L${top.join(' L')} L${cx + w},${base + 30} Z" fill="url(#h${id}${k + 1})"/>${trees}</g>`);
     }
     out.push('</g>');
-    if (m.day && (i === 0 || stopsInfo[i - 1].day !== m.day)) out.push(dayLabel(x, y, MW, m.day));
+    if (m.day && (i === 0 || stopsInfo[i - 1].day !== m.day)) out.push(`<text x="${x > MW / 2 ? 60 : MW - 60}" y="${y - 200}" text-anchor="${x > MW / 2 ? 'start' : 'end'}" font-family='${TITLE_FONT}' font-style="italic" font-size="60" fill="#3a2a1f" opacity=".75">${esc(m.day)}</text>`);
   });
   const c0 = `r${stopsInfo[0]?.mood || 'calm'}`;
   out.push(`<g transform="translate(${MW / 2 - 170},40)" filter="url(#cut${c0})"><rect width="340" height="110" fill="#fbf7ef"/><rect x="7" y="7" width="326" height="96" fill="none" stroke="#c9bba0"/><text x="170" y="58" text-anchor="middle" font-family='${TITLE_FONT}' font-size="36" fill="#3a2a1f">${esc(title)}</text><text x="170" y="86" text-anchor="middle" font-family='${TITLE_FONT}' font-style="italic" font-size="17" fill="#5f5040">${esc(subtitle)}</text></g>`);
   return `<svg class="route-base" xmlns="http://www.w3.org/2000/svg" width="${MW}" height="${MH}" viewBox="0 0 ${MW} ${MH}" aria-hidden="true">${out.join('')}</svg>`;
 }
-
-const dayLabel = (x, y, MW, day) => `<text x="${x > MW / 2 ? 60 : MW - 60}" y="${y - 200}" text-anchor="${x > MW / 2 ? 'start' : 'end'}" font-family='${TITLE_FONT}' font-style="italic" font-size="60" fill="#3a2a1f" opacity=".75">${esc(day)}</text>`;
-
-/** An indoor Moment's outside, on the route: a small cut-paper building on a strip of land, a rounded thatch roof
- *  with a fringed eave, small windows and an open door lit warm, a moon over it in the evening (the sun by day). Its
- *  front wall is the cut of its postcard picture (HOUSE.front): once made, the room shows inside, under the roof. */
-function placeHouse(bx, y, side, m, id, r, i) {
-  const P = PAL[m.mood] || PAL.calm, night = m.tod === 'evening' || m.tod === 'night';
-  const top = y - 120, Hh = 230;   // the same box as stopLand: 640 x 230 around the stop
-  const X = (u) => bx - 320 + u * 640, Y = (v) => top + (1 - v) * Hh;
-  const at = ([u, v]) => `${X(u).toFixed(1)},${Y(v).toFixed(1)}`, path = (pts) => `M${pts.map(at).join(' L')}Z`;
-  const g = `hs${i}`, out = [];
-  const [w0, w1] = night ? ['#7c5236', '#583624'] : ['#c39a6c', '#a07650'];
-  out.push(`<defs><linearGradient id="${g}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${w0}"/><stop offset="1" stop-color="${w1}"/></linearGradient>` +
-    `<linearGradient id="${g}t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6b274"/><stop offset="1" stop-color="#a98244"/></linearGradient>` +
-    `<radialGradient id="${g}l"><stop offset="0" stop-color="#f6c96e" stop-opacity=".45"/><stop offset="1" stop-color="#f6c96e" stop-opacity="0"/></radialGradient></defs>`);
-  out.push(night
-    ? `<path d="M${bx + side * 90 - 18},${y - 168} a20,20 0 1,0 25,-22 a15,15 0 1,1 -25,22Z" fill="#f1e2b6" filter="url(#cut${id})"/>`
-    : `<circle cx="${bx + side * 90}" cy="${y - 168}" r="${20 + r() * 8}" fill="${P.sun}" opacity=".92" filter="url(#cut${id})"/>`);
-  // the land it stands on: one low torn strip, in the Moment's colours
-  const ground = []; for (let q = 0; q <= 40; q++) { const t = q / 40; ground.push(`${(bx - 230 + t * 460).toFixed(1)},${(Y(0.02) + 8 - 10 * Math.sin(t * Math.PI) - (r() - 0.5) * 4).toFixed(1)}`); }
-  out.push(`<g filter="url(#cut${id})"><path d="M${bx - 230},${Y(0) + 12} L${ground.join(' L')} L${bx + 230},${Y(0) + 12} Z" fill="url(#h${id}1)"/></g>`);
-  if (night) out.push(`<ellipse cx="${X(0.5)}" cy="${Y(0.02) + 6}" rx="110" ry="18" fill="url(#${g}l)"/>`);   // lamplight from inside
-  let f = `<path d="${path(HOUSE.wall)}" fill="url(#${g}w)"/>`;
-  const lit = night ? '#f2c063' : '#5c4030';
-  for (const [u0, u1] of [[0.35, 0.41], [0.59, 0.65]]) f += `<path d="${path([[u0, 0.15], [u1, 0.15], [u1, 0.3], [u0, 0.3]])}" fill="${lit}"/><path d="M${at([(u0 + u1) / 2, 0.15])} L${at([(u0 + u1) / 2, 0.3])}" stroke="${w1}" stroke-width="2"/>`;
-  f += `<path d="${path([[0.475, 0.02], [0.525, 0.02], [0.525, 0.26], [0.475, 0.26]])}" fill="${night ? '#e8a84c' : '#4a3426'}"/>`;
-  // the thatch: a cream cut rim, the dome, a darker fringed eave, a few straw strokes
-  let w = `<path d="${path(HOUSE.roof.map(([u, v]) => [u, v + 0.012]))}" fill="${P.rim}"/><path d="${path(HOUSE.roof)}" fill="url(#${g}t)"/>`;
-  w += `<path d="${path(HOUSE.fringe)}" fill="#946c38"/>`;
-  let straw = ''; for (let q = 0; q < 30; q++) { const u = 0.27 + r() * 0.46, v = 0.5 + r() * 0.3 * Math.sin(Math.PI * (u - 0.22) / 0.56); straw += `M${at([u, v])} l${((r() - 0.5) * 4).toFixed(1)},11 `; }
-  w += `<path d="${straw}" stroke="#8a6534" stroke-width="1.2" opacity=".45" fill="none"/>`;
-  let roof = `<g filter="url(#cut${id})">${w}</g>`;
-  for (const u of [0.19, 0.81]) roof += `<path d="${treePath(X(u), Y(0.02) + 4, 14 + r() * 6)}" fill="${shade(P.hills[3], 0.04)}" filter="url(#cut${id})"/>`;
-  return { back: out.join(''), front: `<g filter="url(#cut${id})">${f}</g>`, roof };
-}
-// a small thatched building, in the 0..1 box of a stop's land (x across, y up): walls, a rounded thatch dome, its
-// fringed eave, and the outline of the whole (the shape the postcard picture is cut in)
-const HOUSE = (() => {
-  const wall = [[0.3, 0.02], [0.7, 0.02], [0.7, 0.44], [0.3, 0.44]];
-  const roof = [[0.22, 0.46]]; for (let k = 1; k < 24; k++) { const t = k / 24; roof.push([0.22 + 0.56 * t, 0.46 + 0.4 * Math.sin(Math.PI * t) ** 0.7]); } roof.push([0.78, 0.46]);
-  const fringe = [[0.22, 0.46], [0.78, 0.46]]; for (let k = 28; k >= 0; k--) fringe.push([0.22 + k * 0.02, k % 2 ? 0.41 : 0.44]);
-  const front = [[0.3, 0.02], [0.3, 0.405], [0.7, 0.405], [0.7, 0.02]];   // the open front: the room seen inside, under the roof
-  return { wall, roof, fringe, front };
-})();
 
 /** Torn-paper hills for the foot of the landing, in one Moment's colours, lit like the scene. */
 export function landingHillsSVG(mood, seed = 7, { w = 1200, h = 360 } = {}) {
@@ -229,8 +178,11 @@ const OUTLINES = {
     return [...pts, [0.97, 0.1]];
   },
   // indoors: an arched window, the room glimpsed through it
-  // indoors: the Moment's building, a thatched house (the same one placeHouse draws on the route)
-  indoors() { return HOUSE.front; },
+  indoors() {
+    const pts = [[0.24, 0.02], [0.24, 0.6]];
+    for (let i = 0; i <= 24; i++) { const a = Math.PI - (i / 24) * Math.PI; pts.push([0.5 + Math.cos(a) * 0.26, 0.6 + Math.sin(a) * 0.36]); }
+    return [...pts, [0.76, 0.6], [0.76, 0.02]];
+  },
   // two or three rolling humps
   hills(r) {
     const ph = [r() * 6, r() * 6], pts = [];
