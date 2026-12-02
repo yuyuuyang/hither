@@ -57,7 +57,7 @@ export async function renderRing(root) {
     h('div', { class: 'home-hills', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG('fresh'))}` }),
     h('p', { class: 'landing-label ring-top' }, 'Hither · your trips'),
     stage, panel,
-    h('nav', { class: 'ring-foot' }, h('button', { type: 'button', class: 'link', onclick: () => go('/new') }, 'Start a trip')));
+    h('nav', { class: 'ring-foot' }, h('button', { type: 'button', class: 'pop pop-dark ring-start', 'data-shape': 'mountain', onclick: () => go('/new') }, 'Start a trip')));
   setScreen(root, main, 'Your trips');
 
   // each trip's name sits just outside its arc, where the ring actually is on the screen (measured, so it holds at any size)

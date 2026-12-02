@@ -1126,3 +1126,7 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .ring-page.close { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ring-page.close.dragging { cursor: grabbing; }
 .ring-page.close .ring-panel { cursor: auto; }
+/* Start a trip: the app's own dark paper button (as Record a moment on a route), with a mountain card on its corner */
+.ring-foot { bottom: 30px; }
+.ring-start { font: 17px/1 'Jost', sans-serif; letter-spacing: .04em; padding: 15px 30px 15px 52px; min-height: 48px; box-shadow: 0 10px 22px -10px rgb(30 24 18 / .55), inset 1px 1px 0 rgb(255 255 255 / .12) !important; }
+.close .ring-foot, .leaving .ring-foot { opacity: 0; pointer-events: none; transition: opacity .3s; }
