@@ -6,7 +6,7 @@
 import * as db from '../store/db.js';
 import { momentsFromFragments } from '../model/moments.js';
 import { momentName } from '../model/book.js';
-import { h, setScreen, go, blobUrl, onLeave } from './dom.js';
+import { h, setScreen, go, blobUrl, onLeaveShown } from './dom.js';
 import { svgUrl, landingHillsSVG, landscapeSVG, seedOf } from './paint.js';
 import { rememberTrip } from './app.js';
 
@@ -119,5 +119,5 @@ export async function renderShelf(root) {
     card.animate([{ transform: 'none' }, { transform: `translate(${innerWidth / 2 - b.left - b.width / 2}px, ${innerHeight / 2 - b.top - b.height / 2}px) scale(${s})` }], { duration: 620, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
     wash.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 380, fill: 'forwards' }).onfinish = () => { leave(); wash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, delay: 150, fill: 'forwards' }).onfinish = () => wash.remove(); };
   }
-  onLeave(() => { if (open) { removeEventListener('keydown', open.key); open.veil.remove(); open.layer.remove(); open = null; } });
+  onLeaveShown(() => { if (open) { removeEventListener('keydown', open.key); open.veil.remove(); open.layer.remove(); open = null; } });
 }

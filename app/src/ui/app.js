@@ -11,7 +11,7 @@
 //   #/trip/<id>/fragment/<fid>    change a Fragment's place or time
 import { makeTrip } from '../model/records.js';
 import * as db from '../store/db.js';
-import { h, setScreen, go, replaceWith, blobUrl, leaveScreen, onLeave } from './dom.js';
+import { h, setScreen, go, replaceWith, blobUrl, leaveScreen, onLeave, onLeaveShown } from './dom.js';
 import { renderCaptureChooser, renderCapture, renderEditFragment } from './capture.js';
 import { renderEndpaper, renderPages } from './book.js';
 import { renderRoute } from './route.js';
@@ -178,7 +178,7 @@ async function renderHome(root) {
     li.querySelector('.trip-name-edit .visually-hidden').textContent = `Name of ${v}`;
     li.classList.add('renamed'); setTimeout(() => li.classList.remove('renamed'), 900);
   }
-  addEventListener('keydown', onKey); onLeave(() => removeEventListener('keydown', onKey));
+  addEventListener('keydown', onKey); onLeaveShown(() => removeEventListener('keydown', onKey));   // after setScreen: this screen's own leave
 }
 
 function renderNewTrip(root) {

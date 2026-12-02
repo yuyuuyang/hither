@@ -6,7 +6,7 @@
 import * as db from '../store/db.js';
 import { momentsFromFragments } from '../model/moments.js';
 import { momentName } from '../model/book.js';
-import { h, setScreen, go, blobUrl, onLeave } from './dom.js';
+import { h, setScreen, go, blobUrl, onLeaveShown } from './dom.js';
 import { svgUrl, landingHillsSVG, landscapeSVG, seedOf } from './paint.js';
 import { rememberTrip, confirmRemove } from './app.js';
 
@@ -78,6 +78,8 @@ export async function renderRing(root) {
     stage, panel,
     h('nav', { class: 'ring-foot' }, h('button', { type: 'button', class: 'landing-enter ring-start', onclick: () => go('/new') }, 'Start a trip')));
   setScreen(root, main, 'Your trips');
+  // the trips page is one screen: it never scrolls (the wheel steps through stops instead)
+  document.documentElement.classList.add('no-scroll'); scrollTo(0, 0); onLeaveShown(() => document.documentElement.classList.remove('no-scroll'));
 
   // each trip's name sits just outside its arc, where the ring actually is on the screen (measured, so it holds at any size)
   const place = () => {
@@ -114,7 +116,7 @@ export async function renderRing(root) {
   };
   // measured after the layout settles: on load, and whenever the stage changes size
   let pending = 0; const later = () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => requestAnimationFrame(() => { place(); unclash(); })); };
-  later(); const ro = new ResizeObserver(later); ro.observe(stage); onLeave(() => ro.disconnect());
+  later(); const ro = new ResizeObserver(later); ro.observe(stage); onLeaveShown(() => ro.disconnect());
   let paused = false; ring.style.setProperty('--spin', 0);   // the ring stands still; its names stay beside their arcs
 
   const show = (item, arc) => { centre.replaceChildren(h('p', { class: 'ring-title' }, item.place), h('span', { class: 'ring-pic', style: `background-image:${item.url}` }), h('p', { class: 'ring-trip' }, arc.x.t.name, TOUCH ? ' · tap again to open' : '')); };
@@ -228,5 +230,5 @@ export async function renderRing(root) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); goStep(1); }
     if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); goStep(-1); }
   };
-  addEventListener('keydown', key); onLeave(() => removeEventListener('keydown', key));
+  addEventListener('keydown', key); onLeaveShown(() => removeEventListener('keydown', key));
 }

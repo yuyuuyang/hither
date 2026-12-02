@@ -1158,3 +1158,8 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .ring-manage .link { font: italic 15px var(--serif); color: #5f5040; min-height: 36px; }
 .ring-rename { font: 13px var(--serif); letter-spacing: .12em; text-transform: uppercase; color: #2b211a; border: 0; border-bottom: 1.5px dashed #9f9078; background: rgb(251 247 239 / .7); padding: 2px 4px; width: min(260px, 60vw); }
 .ring-rename:focus { outline: none; border-bottom: 1.5px solid #3a2a1f; background: #fbf7ef; }
+/* the trips page fits one screen and does not scroll */
+html.no-scroll, html.no-scroll body { overflow: hidden; height: 100%; overscroll-behavior: none; }
+.ring-page { height: 100vh; height: 100dvh; min-height: 0; box-sizing: border-box; }
+.ring-stage { height: min(74vh, calc(100dvh - 150px)); }
+@media (max-aspect-ratio: 1/1) { .ring-stage { height: min(70vh, calc(100dvh - 170px)); } }
