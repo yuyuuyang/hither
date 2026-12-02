@@ -764,7 +764,7 @@ input[type='datetime-local'].field::-webkit-calendar-picker-indicator { opacity:
 /* the scene picture already holds the pieces, so the small stickers stay off */
 .pin.has-still .piece-small:not(.reading) { display: none; }
 /* mountain shapes: a soft pale haze over their upper part, so the peaks read as misty (the look the student picked) */
-.stop-land[data-form="mountains"] .land-cut::after, .stop-land[data-form="plain-mountains"] .land-cut::after {
+.stop-land[data-form="mountains"] .land-cut::after, .stop-land[data-form="plain-mountains"] .land-cut::after, .stop-land[data-form="hills"] .land-cut::after {
   content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(246 241 228 / .72) 8%, rgb(246 241 228 / .35) 34%, rgb(246 241 228 / 0) 52%); }
 
 /* type: Cormorant Garamond for big titles; EB Garamond everywhere else (slightly larger, it is smaller than Georgia) */
