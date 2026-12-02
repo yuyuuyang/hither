@@ -29,3 +29,7 @@ test('landformFor: beach and city', () => {
   assert.equal(landformFor(m('Muizenberg beach')), 'beach');
   assert.equal(landformFor(m('Shibuya', 'neon everywhere, the city never sleeps')), 'city');
 });
+
+test('landformFor: a meal or a restaurant reads as indoors', () => {
+  assert.equal(landformFor(m('Mama Africa', 'crocodile steak smells like a cookout, it showed up smelling like dinner')), 'indoors');
+});

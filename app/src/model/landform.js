@@ -10,7 +10,7 @@ const WORDS = [
   ['mountains', /\b(mountains?|mount|mt|peaks?|summit|alps|ridges?|cliffs?|volcano|glaciers?|pass)\b/],
   ['plain', /\b(plain|plains|savann?ah|field|fields|meadow|prairie|steppe|desert|grassland|farm|park)\b/],
   ['hills', /\b(hill|hills|valley|forest|wood|woods|vineyard|garden)\b/],
-  ['indoors', /\b(studio|caf[eé]|restaurant|bar|home|kitchen|room|hostel|hotel|museum|gallery|library|class|classroom|workshop|pottery|inside|indoors)\b/],
+  ['indoors', /\b(studio|caf[eé]|restaurant|bar|home|kitchen|room|hostel|hotel|museum|gallery|library|class|classroom|workshop|pottery|inside|indoors|dinner|lunch|breakfast|brunch|meal|steak|menu|dish|plate|waiter|table|kitchen|bakery|pub|dining)\b/],
   ['city', /\b(city|downtown|skyline|skyscrapers?|neon|tower|nightlife|metropolis)\b/],
   ['town', /\b(station|street|market|town|village|house|shop|temple|shrine|church|square|airport|alley)\b/],
 ];
