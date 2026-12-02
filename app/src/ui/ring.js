@@ -57,7 +57,7 @@ export async function renderRing(root) {
     h('div', { class: 'home-hills', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG('fresh'))}` }),
     h('p', { class: 'landing-label ring-top' }, 'Hither · your trips'),
     stage, panel,
-    h('nav', { class: 'ring-foot' }, h('button', { type: 'button', class: 'pop pop-dark ring-start', 'data-shape': 'mountain', onclick: () => go('/new') }, 'Start a trip')));
+    h('nav', { class: 'ring-foot' }, h('button', { type: 'button', class: 'ring-btn ring-start', onclick: () => go('/new') }, 'Start a trip')));
   setScreen(root, main, 'Your trips');
 
   // each trip's name sits just outside its arc, where the ring actually is on the screen (measured, so it holds at any size)
@@ -103,7 +103,7 @@ export async function renderRing(root) {
       h('div', { class: 'ring-pic-box' }),
       h('p', { class: 'ring-count' }),
       h('div', { class: 'ring-acts' },
-        h('button', { type: 'button', class: 'link ring-open', onclick: () => enter(x) }, 'Open trip +'),
+        h('button', { type: 'button', class: 'ring-btn ring-open', onclick: () => enter(x) }, 'Open trip'),
         h('button', { type: 'button', class: 'link', onclick: back }, 'Back to all trips')));
     if (!reduced()) panel.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'ease-out' });
     show_(0);
