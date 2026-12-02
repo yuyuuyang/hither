@@ -88,19 +88,30 @@ export async function renderRing(root) {
       const r = mine[Math.floor(mine.length / 2)].getBoundingClientRect();
       let ex = (r.left + r.width / 2 - cx) / rx, ey = (r.top + r.height / 2 - cy) / ry; const d = Math.hypot(ex, ey) || 1; ex /= d; ey /= d;
       const w = lab.offsetWidth, hh = lab.offsetHeight;
-      let lx = cx + ex * (rx + 30 + w / 2), ly = cy + ey * (ry + 22 + hh / 2);
-      // kept on the page: a name that would run off the side sits above or below its arc instead
-      const minX = w / 2 + 14, maxX = innerWidth - w / 2 - 14; let moved = false;
-      if (lx < minX || lx > maxX) { moved = true; lx = Math.min(maxX, Math.max(minX, r.left + r.width / 2)); ly = (ey >= 0 ? Math.max(r.bottom, cy + ry * .55) + hh / 2 + 18 : Math.min(r.top, cy - ry * .55) - hh / 2 - 18); }
+      // where the arc meets the ring's outline; the name goes beside the ring (left or right of its outer edge, at
+      // that height) or, near the top and bottom, above or below it; never over the cards
+      const px = cx + ex * rx, py = cy + ey * ry, side = Math.abs(ex) > 0.3;
+      let lx = side ? px + Math.sign(ex) * (Math.max(28, (ex > 0 ? R - px : px - L) + 18) + w / 2) : px, ly = side ? py : (ey > 0 ? B + 14 + hh / 2 : T - 14 - hh / 2), moved = false;
+      if (side && (lx - w / 2 < 12 || lx + w / 2 > innerWidth - 12)) { moved = true; lx = px; ly = ey > 0 ? B + 14 + hh / 2 : T - 14 - hh / 2; }   // no room beside: above or below
+      lx = Math.min(innerWidth - w / 2 - 12, Math.max(w / 2 + 12, lx));
       lab.style.left = `${lx - box.left}px`; lab.style.top = `${ly - box.top}px`;
-      // a thin line from the arc's edge to its name
-      const ax = moved ? r.left + r.width / 2 : cx + ex * (rx + 4), ay = moved ? (ly > r.top ? r.bottom + 4 : r.top - 4) : cy + ey * (ry + 4);
-      const bx = moved ? lx : lx - ex * (w / 2 + 6), by = moved ? (ly > ay ? ly - hh / 2 - 2 : ly + hh / 2 + 2) : ly - ey * (hh / 2 + 2);
+      // a thin line from the ring to its name, when the name is beside it
+      const ax = px + ex * 6, ay = py, bx = lx - Math.sign(ex) * (w / 2 + 6), by = ly; moved = moved || !side;
       lab._line.style.display = moved ? 'none' : ''; lab._line.setAttribute('x1', ax - box.left); lab._line.setAttribute('y1', ay - box.top); lab._line.setAttribute('x2', bx - box.left); lab._line.setAttribute('y2', by - box.top);
     });
   };
+  const unclash = () => {
+    const rs = labels.map((l) => l.getBoundingClientRect());
+    for (let i = 0; i < labels.length; i++) for (let j = 0; j < i; j++) {
+      const A = rs[i], Bx = rs[j];
+      if (A.left < Bx.right + 8 && Bx.left < A.right + 8 && A.top < Bx.bottom && Bx.top < A.bottom) {
+        const up = A.top < innerHeight / 2 ? -1 : 1, dy = up < 0 ? A.bottom - Bx.top + 6 : Bx.bottom - A.top + 6;
+        labels[i].style.top = `${parseFloat(labels[i].style.top) + (up < 0 ? -dy : dy)}px`; labels[i]._line.style.display = 'none'; rs[i] = labels[i].getBoundingClientRect();
+      }
+    }
+  };
   // measured after the layout settles: on load, and whenever the stage changes size
-  let pending = 0; const later = () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => requestAnimationFrame(place)); };
+  let pending = 0; const later = () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => requestAnimationFrame(() => { place(); unclash(); })); };
   later(); const ro = new ResizeObserver(later); ro.observe(stage); onLeave(() => ro.disconnect());
   let paused = false; ring.style.setProperty('--spin', 0);   // the ring stands still; its names stay beside their arcs
 

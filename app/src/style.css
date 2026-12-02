@@ -1151,3 +1151,5 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .landing-enter.ring-start { background: #f4eee2; box-shadow: 0 10px 20px -12px rgb(30 24 18 / .45); }
 .landing-enter.ring-start:hover { background: #fbf7ef; }
 .landing-enter.ring-start { box-sizing: border-box; width: 172px; height: 56px; padding: 0; display: grid; place-items: center; font-size: 14px; letter-spacing: .14em; white-space: nowrap; }   /* the size the button had before */
+/* a tall window: the ring sits in the middle of the paper above the hills, not low with empty paper over it */
+@media (max-aspect-ratio: 1/1) { .ring-page { align-content: start; } .ring-stage { height: min(78vh, calc(100vh - 34vh)); margin-top: 4vh; } }
