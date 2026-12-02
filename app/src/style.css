@@ -1147,3 +1147,6 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .ring-card.lit { opacity: 1 !important; z-index: 2; }
 /* echoes (a trip's pictures again, filling its part of the ring): softer than its own postcards */
 .ring-page:not(.close) .ring-card.echo:not(.lit) { opacity: calc(var(--vis, 1) * .82); filter: saturate(.85); }
+/* Start a trip on the ring page: the trips page's own button, on solid paper so the hills do not show through */
+.landing-enter.ring-start { background: #f4eee2; box-shadow: 0 10px 20px -12px rgb(30 24 18 / .45); }
+.landing-enter.ring-start:hover { background: #fbf7ef; }
