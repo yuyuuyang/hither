@@ -141,10 +141,10 @@ export function landingHillsSVG(mood, seed = 7, { w = 1200, h = 360 } = {}) {
  *  as a CSS polygon in the shape of the Moment's land: a mountain range, rolling hills, a low plain with tree tops, a
  *  bank sloping to the water, or rooftops. Shows a piece of the Moment's own 3D scene once its picture exists.
  *  Heights are 0 (ground) .. 1 (top of the box). */
-export function stopLand(stop, MW, seed, form = 'hills') {
+export function stopLand(stop, MW, seed, form = 'hills', scale = 1) {   // scale: the outline's height (a layer of a layered cut)
   const [x, y] = stop, side = x > MW / 2 ? -1 : 1, bx = x + side * 120, w = 640, hgt = 230, r = rng(seed);
   const pts = OUTLINES[form] ? OUTLINES[form](r) : OUTLINES.hills(r);
-  const css = [`0% 100%`, ...pts.map(([px, py]) => `${(px * 100).toFixed(1)}% ${((1 - Math.max(0, Math.min(1, py))) * 100).toFixed(1)}%`), `100% 100%`];
+  const css = [`0% 100%`, ...pts.map(([px, py]) => `${(px * 100).toFixed(1)}% ${((1 - Math.max(0, Math.min(1, py * scale))) * 100).toFixed(1)}%`), `100% 100%`];
   return { left: bx - w / 2, top: y - 120, width: w, height: hgt, clip: `polygon(${css.join(', ')})` };
 }
 const OUTLINES = {

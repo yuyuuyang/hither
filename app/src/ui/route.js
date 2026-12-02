@@ -90,9 +90,12 @@ export async function renderRoute(root, trip) {
   const lines = sheet.querySelector('.route-lines');
   // the land around each stop, cut from the Moment's own scene picture once it has one, in the shape of its land
   const lands = info.map((m, i) => {
-    const L = stopLand(stops[i], MW, seedOf(m.id) + 3, landformFor(m.moment));
-    const inner = h('span', { class: 'land-cut', style: `clip-path:${L.clip};-webkit-clip-path:${L.clip};${m.still ? `background-image:url('${blobUrl(m.still)}')` : ''}` });
-    const el = h('span', { class: 'stop-land', 'data-form': landformFor(m.moment), 'aria-hidden': 'true', style: `left:${L.left}px;top:${L.top}px;width:${L.width}px;height:${L.height}px`, hidden: m.still ? null : true }, inner);
+    const form = cutFor(m.moment), L = stopLand(stops[i], MW, seedOf(m.id) + 3, form);
+    const bg = m.still ? `background-image:url('${blobUrl(m.still)}')` : '';
+    const inner = form === 'layered'
+      ? LAYERS.map(([outline, k, depth], n) => { const c = stopLand(stops[i], MW, seedOf(m.id) + 3 + n * 7, outline, k).clip; return h('span', { class: `land-layer layer-${depth}` }, h('span', { class: 'land-cut', style: `clip-path:${c};-webkit-clip-path:${c};${bg}` })); })
+      : h('span', { class: 'land-cut', style: `clip-path:${L.clip};-webkit-clip-path:${L.clip};${bg}` });
+    const el = h('span', { class: 'stop-land', 'data-form': form, 'aria-hidden': 'true', style: `left:${L.left}px;top:${L.top}px;width:${L.width}px;height:${L.height}px`, hidden: m.still ? null : true }, ...[].concat(inner));
     el._L = L; el._side = stops[i][0] > MW / 2 ? -1 : 1;
     if (m.mask) shapeCut(el, blobUrl(m.mask.blob), m.mask.box);
     sheet.insertBefore(el, lines);
@@ -373,6 +376,11 @@ function airLayer() {
   return air;
 }
 
+// The shape a stop's land is cut in on the route: its land form; a misty place with mountains is cut in layers of
+// ranges (misty peaks at the back, a middle range, low hills in front), each its own piece of paper
+const cutFor = (moment) => { const f0 = landformFor(moment), f = f0 === 'water' ? 'plain-mountains' : f0; return f === 'plain-mountains' && /\b(mist|misty|fog|foggy|haze|hazy)\b/i.test(`${momentName(moment)} ${moment.fragments.map((x) => x.text || '').join(' ')}`) ? 'layered' : f; };
+const LAYERS = [['mountains', 1, 0], ['mountains', 0.72, 1], ['hills', 0.42, 2]];   // outline, height, depth (0 = back)
+
 // A room's cut-out on the route: a large torn-paper piece of its picture around the served table set (the box the
 // scene sent with the picture), with the wall behind it and the floor in front, so it reads as the room itself.
 function shapeCut(land, maskUrl, box) {
@@ -413,7 +421,7 @@ function makeStills(trip, todo, pins, info, lands, sheet, reveals) {
         pins[i].classList.add('has-still');
         // the drawn hills around the stop give way to a piece of the scene itself
         const land = lands[i], cut = land?.querySelector('.land-cut');
-        if (cut) { cut.style.backgroundImage = `url('${url}')`; land.hidden = false; land.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced() ? 1 : 900 }); }
+        if (cut) { land.querySelectorAll('.land-cut').forEach((c) => { c.style.backgroundImage = `url('${url}')`; }); land.hidden = false; land.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced() ? 1 : 900 }); }
         const drawn = sheet.querySelector(`.stop-hills[data-stop="${i}"]`); if (drawn) drawn.style.display = 'none';
       }
     } catch (err) { console.error(err); }
@@ -503,7 +511,7 @@ function makeReveals(info, pins, lands, sheet, travelTo, flash, kept) {
     pin.classList.remove('open'); pin.classList.add('sealed', 'has-still');
     if (src) m.art = `url('${src}')`;
     const land = lands[i], cut = land?.querySelector('.land-cut');
-    if (cut && src) { cut.style.backgroundImage = `url('${src}')`; land.hidden = false; }
+    if (cut && src) { land.querySelectorAll('.land-cut').forEach((c) => { c.style.backgroundImage = `url('${src}')`; }); land.hidden = false; }
     const drawn = sheet.querySelector(`.stop-hills[data-stop="${i}"]`); if (drawn && src) drawn.style.display = 'none';
     if (!reduced()) {
       art.animate([{ opacity: 0, filter: 'grayscale(1) contrast(.7)' }, { opacity: 1, filter: 'none' }], { duration: 1400, easing: 'ease-out' });
