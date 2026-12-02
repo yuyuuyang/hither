@@ -131,6 +131,7 @@ export function addPieces(H, life, elements, { P, r, ink, RIVER_Z, customs = [],
         ? { x: at(-20, -8), z: -12.6 }                                       // on a stem would need a stem: stand it on the far bank, like the sun
         : c.place === 'water' && !indoor ? { x: at(-14, 14), z: RIVER_Z(0) }
         : c.place === 'table' && indoor ? { x: at(14, 22), z: -8.6, base: 3.5 }
+        : c.size === 'large' && !indoor ? { x: at(-16, 16), z: RIVER_Z(0) - 2.5 }   // a large thing stands on the far bank, like the grazers
         : { x: at(-24, 24), z: at(-5, 1) };
       H.popup(pts, paint, { ...where, yaw: (r() - 0.5) * 0.4 });
     } catch (err) { console.warn('[pieces] skipped a custom piece', err); }

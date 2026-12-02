@@ -47,12 +47,21 @@ const feel = reads.length ? { warmth: reads.reduce((s, x) => s + (x.warmth ?? 0.
 const aiColours = reads.flatMap((x) => x.palette || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
 const ELEMENTS = [...new Set(reads.flatMap((x) => x.elements || []))].slice(0, 5);
 // the AI's colours tint the Moment's palette (blended, so the paper stays soft): sky and sun from the lightest and warmest
+// a sunset (or golden hour) outdoors: the photo's own light, a golden sky and an orange sun over dark olive land
+const GOLDEN = aiColours.length >= 3 && (feel?.warmth ?? 0) >= 0.7 && (tod === 'evening' || /\b(sunset|sunrise|golden|dusk|dawn)\b/i.test(reads.map((x) => `${x.description || ''} ${x.mood || ''}`).join(' ')));
 const P = (() => {
   const base = PAL[mood];
   if (aiColours.length < 2) return base;
   const lum = (c) => { const n = parseInt(c.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255); };
   const byLight = [...aiColours].sort((a, b) => lum(b) - lum(a));
   const warmest = [...aiColours].sort((a, b) => (parseInt(b.slice(1, 3), 16) - parseInt(b.slice(5, 7), 16)) - (parseInt(a.slice(1, 3), 16) - parseInt(a.slice(5, 7), 16)))[0];
+  if (GOLDEN) {
+    const dark = byLight.slice(-2), light = byLight[0];
+    return { ...base,
+      sky: [P2.mix('#f6e2bc', light, 0.55), P2.mix('#efc69a', warmest, 0.5)],
+      sun: P2.mix(warmest, '#e8742a', 0.3),
+      hills: [P2.mix(base.hills[0], warmest, 0.45), P2.mix(base.hills[1], dark[0], 0.35), P2.mix(base.hills[2], dark[0], 0.5), P2.mix(base.hills[3], dark[1], 0.55)] };
+  }
   return { ...base,
     sky: [P2.mix(base.sky[0], byLight[0], 0.35), P2.mix(base.sky[1], byLight[0], 0.3)],
     sun: P2.mix(base.sun, warmest, 0.6),
@@ -400,7 +409,10 @@ for (let i = 0; i < (INDOOR || CITY ? 0 : BEACH ? 5 : 10); i++) {
 const lifeQueue = [];
 const lifeLater = new Proxy({}, { get: (_, k) => (...args) => lifeQueue.push([k, args]) });
 const CUSTOMS = customPieces() ? reads.map((x) => x.custom).filter(Boolean) : [];
-addPieces(H, lifeLater, ELEMENTS, { P, r: rng(seedOf(M.id) + 77), ink: INK, RIVER_Z, customs: CUSTOMS, indoor: INDOOR });
+// indoors there are no grazing animals; at a meal the plate and the grill are already the traced dish
+// and the AI's own traced animal (or thing) on the ground stands in for the generic grazers
+const SKIP = new Set([...(INDOOR || CUSTOMS.some((c) => c.place === 'ground' || c.place === 'water') ? ['animals'] : []), ...(DINING ? ['pottery', 'fire'] : [])]);
+addPieces(H, lifeLater, ELEMENTS.filter((e) => !SKIP.has(e)), { P, r: rng(seedOf(M.id) + 77), ink: INK, RIVER_Z, customs: CUSTOMS, indoor: INDOOR });
 document.documentElement.dataset.elements = [...ELEMENTS, ...CUSTOMS.map((c) => `custom:${c.name}`)].join(' ');   // for checking which pieces a scene has
 
 H.start();
@@ -492,7 +504,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v9`;   // v9: black pictures from hidden frames are remade
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v10`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
   // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
   // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
   // keeps its drawn hills).
