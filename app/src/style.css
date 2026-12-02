@@ -1130,3 +1130,9 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .ring-foot { bottom: 30px; }
 .ring-start { font: 17px/1 'Jost', sans-serif; letter-spacing: .04em; padding: 15px 30px 15px 52px; min-height: 48px; box-shadow: 0 10px 22px -10px rgb(30 24 18 / .55), inset 1px 1px 0 rgb(255 255 255 / .12) !important; }
 .close .ring-foot, .leaving .ring-foot { opacity: 0; pointer-events: none; transition: opacity .3s; }
+/* Start a trip, simpler: the dark card with thin cream rules crossing near its edges, like a print's crop marks,
+   drawn a touch off true by hand */
+.ring-start { padding: 17px 38px; font-size: 18px; letter-spacing: .03em; box-shadow: 0 10px 22px -12px rgb(30 24 18 / .5) !important; }
+.ring-start::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .85;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cg stroke='%23f3ead6' stroke-width='1' vector-effect='non-scaling-stroke' fill='none'%3E%3Cpath d='M0 15 L100 15.5' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M0 84 L100 85' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M8.5 3 L7.8 100' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M91.2 4 L90.6 100' vector-effect='non-scaling-stroke'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+.ring-start::before { left: 12px; top: -15px; width: 26px; height: 26px; }
