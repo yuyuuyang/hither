@@ -262,6 +262,7 @@ function lift(trip, m, from) {
           h('input', { id: 'lift-name-input', type: 'text', maxlength: '80', autocomplete: 'off', placeholder: 'Name this place' }),
           h('button', { type: 'submit', class: 'link' }, 'Save')),
         m.open ? h('p', { class: 'lift-open' }, m.sealed ? 'Its postcard is being made.' : `Still here since ${m.since}. This postcard is made when you move on.`) : null,
+        fragmentList(trip, m),
         h('div', { class: 'acts' },
           h('button', { type: 'button', class: 'link', onclick: dropLift }, 'Back to all'),
           m.open
@@ -285,8 +286,54 @@ function lift(trip, m, from) {
 function dropLift() {
   if (!lifted) return;
   const { veil, card, from, key } = lifted; lifted = null;
+  if (card._changed) setTimeout(() => dispatchEvent(new HashChangeEvent('hashchange')), 0);   // something was removed: the route is drawn again
   removeEventListener('keydown', key); from.style.visibility = '';
   veil.remove(); card.remove(); from.focus({ preventScroll: true });
+}
+
+// ---- what a Moment holds: every Fragment in it, to look at again or remove ----
+const KIND = (f) => f.type === 'image' ? (f.imageKind === 'object' ? 'Object photo' : 'Photo') : f.type === 'sound' ? 'Sound' : f.type === 'quote' ? 'Their words' : f.type === 'reflection' ? 'Thought' : `Sense${f.senseKind ? ` · ${f.senseKind}` : ''}`;
+const WHAT = (f) => ({ image: 'photo', sound: 'sound', quote: 'quote', reflection: 'thought', sense: 'sense' })[f.type] || 'fragment';
+function fragmentList(trip, m) {
+  const frags = m.moment.fragments;
+  const list = h('ol', { class: 'lift-frags', id: `frags-${m.id}`, hidden: true });
+  const toggle = h('button', { type: 'button', class: 'link lift-frags-toggle', 'aria-expanded': 'false', 'aria-controls': list.id, onclick: () => {
+    const open = list.hidden; list.hidden = !open; toggle.setAttribute('aria-expanded', String(open));
+    toggle.closest('.route-lift').classList.toggle('listing', open);
+  } }, `Its fragments (${frags.length})`);
+  const changed = () => { const card = list.closest('.route-lift'); if (card) card._changed = true; };
+  // asks once, in place: "Remove this photo? Keep / Remove"
+  const ask = (row, question, label, run, many = false) => {
+    const old = row.querySelector('.frag-ask'); if (old) { old.remove(); return; }
+    const err = h('span', { class: 'form-error', role: 'alert' });
+    const box = h('div', { class: 'frag-ask', role: 'group', 'aria-label': question },
+      h('span', {}, question, many ? ' They are kept only on this device, so this cannot be undone.' : ' It is kept only on this device, so this cannot be undone.'), err,
+      h('span', { class: 'frag-ask-acts' },
+        h('button', { type: 'button', class: 'link', onclick: () => box.remove() }, 'Keep'),
+        h('button', { type: 'button', class: 'link frag-remove-yes', onclick: async (e) => { e.currentTarget.disabled = true; try { await run(); } catch (x) { console.error(x); err.textContent = 'It could not be removed. Try again.'; e.currentTarget.disabled = false; } } }, label)));
+    row.append(box); box.querySelector('.frag-remove-yes').focus();
+  };
+  const removeMoment = () => db.removeFragments(trip.id, frags.map((f) => f.id), m.id).then(() => { changed(); dropLift(); });
+  frags.forEach((f) => {
+    const when = formatInZone(f.time, f.tzOffsetMinutes, { hour: 'numeric', minute: '2-digit' });
+    const look = f.type === 'image' && f.file ? h('img', { class: 'frag-thumb', src: blobUrl(f.file), alt: f.aiResult?.description || 'Your photo' })
+      : f.type === 'sound' && f.file ? h('audio', { class: 'frag-audio', controls: '', preload: 'none', src: blobUrl(f.file) })
+      : h('p', { class: 'frag-text' }, f.type === 'quote' ? `“${f.text}”${f.speaker ? ` · ${f.speaker}` : ''}` : f.text || '');
+    const row = h('li', { class: 'frag-row' },
+      h('span', { class: 'frag-head' }, h('span', { class: 'frag-kind' }, `${KIND(f)} · ${when}`),
+        h('button', { type: 'button', class: 'link frag-remove', 'aria-label': `Remove this ${WHAT(f)}`, onclick: () => ask(row, `Remove this ${WHAT(f)}?`, 'Remove', async () => {
+          if (frags.length === 1) return removeMoment();   // the last one: the Moment goes with it
+          await db.removeFragments(trip.id, [f.id]); changed();
+          frags.splice(frags.indexOf(f), 1); row.remove(); toggle.textContent = `Its fragments (${frags.length})`;
+          list.querySelector('.frag-remove, .lift-remove-moment')?.focus();
+        }) }, 'Remove')),
+      look);
+    list.append(row);
+  });
+  const all = h('li', { class: 'frag-row frag-all' },
+    h('button', { type: 'button', class: 'link lift-remove-moment', onclick: () => ask(all, `Remove ${m.place} and its ${frags.length} ${frags.length === 1 ? 'fragment' : 'fragments'}?`, `Remove ${m.place}`, removeMoment, frags.length > 1) }, 'Remove this moment'));
+  list.append(all);
+  return h('div', { class: 'lift-frags-wrap' }, toggle, list);
 }
 
 // ---- "Record a moment": five cards fan out (ticket 14) ----

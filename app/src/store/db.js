@@ -202,6 +202,25 @@ export async function saveChanges({ fragments = [], moments = [], deleteMomentId
   });
 }
 
+/**
+ * Deletes some of a trip's Fragments in one transaction, with the Replies about them. When `momentId` is given the
+ * Moment goes too (its record and every Reply to it): used when a whole Moment is removed, or its last Fragment.
+ */
+export async function removeFragments(tripId, fragmentIds, momentId = null) {
+  const db = await openDb(), ids = new Set(fragmentIds);
+  return new Promise((resolve, reject) => {
+    let tx;
+    try { tx = db.transaction(['fragments', 'moments', 'replies'], 'readwrite'); } catch (err) { reject(new StorageUnavailableError(err)); return; }
+    for (const id of ids) tx.objectStore('fragments').delete(id);
+    if (momentId) tx.objectStore('moments').delete(momentId);
+    const req = tx.objectStore('replies').index('tripId').openCursor(IDBKeyRange.only(tripId));
+    req.onsuccess = () => { const c = req.result; if (!c) return; if (ids.has(c.value.fragmentId) || (momentId && c.value.momentId === momentId)) c.delete(); c.continue(); };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(storageError(tx.error));
+    tx.onabort = () => reject(storageError(tx.error));
+  });
+}
+
 /** Deletes a trip and everything in it (fragments, moments, replies) in one transaction: all or nothing. */
 export async function deleteTripAndContents(tripId) {
   const db = await openDb();
