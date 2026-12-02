@@ -23,7 +23,7 @@ About 5 minutes, run from the laptop (updated 2026-12-02). The story: a trip you
 2. **Walk the route.** Scroll slowly past the four stops. Each stop's land is cut from its own scene, in the shape of its place:
    - **The river bank:** golden peaks, from the sunset photo and "swallowing a red sun".
    - **The misty plain:** three mountain ranges cut as layers, mistiest at the back.
-   - **Mama Africa:** a little paper street with Mama Africa lit in the middle; through its windows, the candlelit room and the served steak.
+   - **Mama Africa:** a street cut from its own picture: misty rooftops behind, the restaurant's outline in front showing the candlelit room and the served steak.
    - **Open sky:** soft rolling hills in three layers.
 3. **Open the river bank.** Click the card, then Open memory. *Point out:* the golden-hour light, the sunset photo standing as a print, Emily's line on a slip, "hot" and "fresh grass" as tags, the felt-piano music. Pull the tab for evening. Fold it back.
 4. **Open Mama Africa.** *Point out:* the room is built from the restaurant photo (dark wax-print wall, the photo framed on it, gingham cloths, bentwood chairs, straw lamps), and the crocodile steak is cut out of its own photo along the outline the AI traced, served on the middle table. Candlelit, quieter music. Fold it back.
