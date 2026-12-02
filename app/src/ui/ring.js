@@ -42,7 +42,7 @@ export async function renderRing(root) {
     for (let k = 0; k < n; k++) {
       const u = arc.from + ((k + 0.5) / (n + 0.6)) * (arc.to - arc.from), item = arc.x.fill[k % arc.x.fill.length];
       const c = h('button', { type: 'button', class: 'ring-card', tabindex: k < arc.x.stops.length ? '0' : '-1', 'aria-label': `${item.place}, ${arc.x.t.name}`, style: `--u:${u};background-image:${item.url}` });
-      c._arc = arc; c._item = item; c._k = k;
+      c._arc = arc; c._item = item; c._k = k; c._u = u;
       cards.push(c); ring.append(c);
     }
   });
@@ -88,26 +88,44 @@ export async function renderRing(root) {
 
   // ---- close: the ring swings in, the trip's postcards stack on the right, its name and stop on the left ----
   let chosen = null, step = 0;
+  // the stop in focus is the card at the front of the stack: the ring turns to bring it there, and the panel's
+  // picture and name slide over to it in the same direction
+  const FRONT = 0.23;
+  const stopCard = (arc, k) => cards.find((c) => c._arc === arc && c._k === k);
   function choose(arc, k = 0) {
     chosen = arc; step = k; paused = true;
-    // turn the ring so the trip's arc runs from the front to the right side, then come in close
-    ring.style.setProperty('--spin', 0.25 - arc.from - 0.02);
     cards.forEach((c) => c.classList.toggle('dim', c._arc !== arc));
-    main.classList.add('close'); rest(); panel.hidden = false; paint();
-    panel.querySelector('.ring-open')?.focus({ focusVisible: false });   // ready for Enter, without a ring drawn after a click
-  }
-  function paint() {
-    const x = chosen.x, s = x.stops[step];
+    main.classList.add('close'); rest(); panel.hidden = false;
+    const x = arc.x;
     panel.replaceChildren(
       h('p', { class: 'ring-kicker' }, h('span', {}, x.t.name), ' · ', h('span', {}, when(x))),
-      h('h2', {}, s.place),
-      h('span', { class: 'ring-panel-pic', style: `background-image:${s.url}` }),
-      h('p', { class: 'ring-count' }, `No. ${String(step + 1).padStart(2, '0')} of ${String(x.stops.length).padStart(2, '0')}`),
+      h('div', { class: 'ring-title-box' }),
+      h('div', { class: 'ring-pic-box' }),
+      h('p', { class: 'ring-count' }),
       h('div', { class: 'ring-acts' },
         h('button', { type: 'button', class: 'link ring-open', onclick: () => enter(x) }, 'Open trip +'),
         h('button', { type: 'button', class: 'link', onclick: back }, 'Back to all trips')));
     if (!reduced()) panel.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'ease-out' });
+    show_(0);
+    panel.querySelector('.ring-open')?.focus({ focusVisible: false });   // ready for Enter, without a ring drawn after a click
   }
+  function show_(dir) {
+    const x = chosen.x, s = x.stops[step], c = stopCard(chosen, step);
+    ring.style.setProperty('--spin', FRONT - (c ? c._u : chosen.from));
+    cards.forEach((k) => k.classList.toggle('focus', k === c));
+    panel.querySelector('.ring-count').textContent = `No. ${String(step + 1).padStart(2, '0')} of ${String(x.stops.length).padStart(2, '0')}`;
+    const swap = (box, el, dist) => {
+      const old = [...box.children];
+      box.append(el);
+      if (reduced() || !dir) { old.forEach((o) => o.remove()); return; }
+      const ease = 'cubic-bezier(.3,.7,.2,1)';
+      old.forEach((o) => o.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate(${-dir * dist * .6}px, ${-dir * dist * .25}px) rotate(${-dir * 2}deg)` }], { duration: 520, easing: ease, fill: 'forwards' }).onfinish = () => o.remove());
+      el.animate([{ opacity: 0, transform: `translate(${dir * dist}px, ${dir * dist * .35}px) rotate(${dir * 3}deg) scale(.94)` }, { opacity: 1, transform: 'none' }], { duration: 640, easing: ease });
+    };
+    swap(panel.querySelector('.ring-title-box'), h('h2', {}, s.place), 40);
+    swap(panel.querySelector('.ring-pic-box'), h('span', { class: 'ring-panel-pic', style: `background-image:${s.url}` }), 120);
+  }
+  const goStep = (d) => { if (!chosen) return; const next = Math.min(chosen.x.stops.length - 1, Math.max(0, step + d)); if (next === step) return; step = next; show_(d); };
   function back() { chosen = null; main.classList.remove('close'); cards.forEach((c) => c.classList.remove('dim')); panel.hidden = true; paused = false; rest(); }
   function enter(x) {
     rememberTrip(x.t.id);
@@ -116,14 +134,21 @@ export async function renderRing(root) {
     main.classList.add('leaving');
     setTimeout(() => go(`/trip/${encodeURIComponent(x.t.id)}`), 520);
   }
-  const wheel = (e) => { const n = chosen.x.stops.length; if (Math.abs(e.deltaY) < 8) return; const d = e.deltaY > 0 ? 1 : -1; const next = Math.min(n - 1, Math.max(0, step + d)); if (next !== step) { step = next; paint(); } };
-  let wheelLock = 0;
-  main.addEventListener('wheel', (e) => { if (!chosen) return; e.preventDefault(); const now = performance.now(); if (now - wheelLock < 420) return; wheelLock = now; wheel(e); }, { passive: false });
+  let acc = 0, lockUntil = 0;
+  main.addEventListener('wheel', (e) => {
+    if (!chosen) return; e.preventDefault();
+    const now = performance.now(); if (now < lockUntil) { acc = 0; return; }
+    acc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (Math.abs(acc) > 60) { goStep(acc > 0 ? 1 : -1); acc = 0; lockUntil = now + 480; }
+  }, { passive: false });
+  let ty = null;   // a swipe on a touch screen does the same
+  main.addEventListener('touchstart', (e) => { if (chosen) ty = e.touches[0].clientY; }, { passive: true });
+  main.addEventListener('touchend', (e) => { if (!chosen || ty == null) return; const d = ty - e.changedTouches[0].clientY; ty = null; if (Math.abs(d) > 40) goStep(d > 0 ? 1 : -1); });
   const key = (e) => {
     if (!chosen) return;
     if (e.key === 'Escape') back();
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { step = Math.min(chosen.x.stops.length - 1, step + 1); paint(); }
-    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { step = Math.max(0, step - 1); paint(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); goStep(1); }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); goStep(-1); }
   };
   addEventListener('keydown', key); onLeave(() => removeEventListener('keydown', key));
 }

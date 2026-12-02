@@ -1113,3 +1113,12 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
   .ring-kicker { font-size: 12px; letter-spacing: .1em; }
   .ring-acts { gap: 6px 20px; }
 }
+/* stepping through a trip's stops: the ring turns the stop's card to the front (a quicker turn than the swing in),
+   the card in focus stands a little taller and brighter; the panel's name and picture slide between stops */
+.close .ring { transition-duration: .8s; transition-timing-function: cubic-bezier(.3,.7,.2,1); }
+.ring-card.focus { filter: brightness(1.08) saturate(1.05); transform: rotateZ(calc(var(--u) * 360deg)) translateX(var(--R)) rotateX(-90deg) translateY(calc(var(--chh) * -.8)) scale(1.12); box-shadow: 0 0 0 2px #fbf7ef, 0 10px 18px -8px rgb(52 48 42 / .5); }
+.close .ring-card:not(.dim):not(.focus) { filter: saturate(.85) brightness(.97); }
+.ring-title-box { display: grid; margin: 0 0 14px; }
+.ring-title-box > h2 { grid-area: 1 / 1; margin: 0; }
+.ring-pic-box { display: grid; }
+.ring-pic-box > .ring-panel-pic { grid-area: 1 / 1; }
