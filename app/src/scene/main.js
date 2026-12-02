@@ -72,15 +72,15 @@ const P = (() => {
     sun: P2.mix(base.sun, warmest, 0.6),
     hills: base.hills.map((h, k) => P2.mix(h, byLight[Math.min(byLight.length - 1, 1 + k)], 0.28)) };
 })();
-const form = landformFor(M);   // the shape of the land: mountains, hills, plain, water or town, or indoors (a room)
+const CLASSIC = !!(await db.getTrip(Q.get('trip')).catch(() => null))?.demo;   // the Savannah demo (see below)
+const form = landformFor(M, { fixed: CLASSIC });   // the shape of the land: mountains, hills, plain, water or town, or indoors (a room)
 const INDOOR = form === 'indoors', BEACH = form === 'beach', CITY = form === 'city';
 // the layout follows what the photos and words show: what the AI saw in each photo, the person's words, the place's name
-// the Savannah demo keeps the layout it was rehearsed with (the student's choice, 2026-12-02); other trips follow their photos
-const CLASSIC = !!(await db.getTrip(Q.get('trip')).catch(() => null))?.demo;
+// the Savannah demo keeps the pieces it was rehearsed with (the student's choice, 2026-12-02); other trips follow their photos
 const SAID = `${momentName(M)} ${M.fragments.map((f) => f.text || '').join(' ')} ${reads.map((x) => x.description || '').join(' ')}`.toLowerCase();
 // still water (a lake, a pond) is a wide lake with its far shore; other water is the river; dry land has no water at all
 const LAKE = !CLASSIC && form === 'water' && /\b(lake|pond|lagoon|reservoir|loch|tarn)\b/.test(SAID) && !/\b(river|stream|creek|riverbank)\b/.test(momentName(M).toLowerCase());
-const STREAM = CLASSIC ? !INDOOR && !BEACH && !CITY : form === 'water' && !LAKE;
+const STREAM = form === 'water' && !LAKE;   // Savannah too: the river bank keeps its stream, the plain and open sky have none (the student's choice)
 const WILLOW = !CLASSIC && !INDOOR && /\b(willow|branch|branches|overhanging|canopy|bough|boughs)\b/.test(SAID);   // branches framing the view
 const BENCH = !CLASSIC && !INDOOR && /\bbench\b/.test(SAID);
 const PAGODA = !CLASSIC && !INDOOR && /\b(pagoda|temple|shrine)\b/.test(SAID);
@@ -751,7 +751,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v17`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v18`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
   // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
   // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
   // keeps its drawn hills).

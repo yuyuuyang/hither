@@ -31,14 +31,14 @@ export const FAN = [
 ];
 
 /** What the route shows for each Moment. */
-export function describeMoment(m, i) {
+export function describeMoment(m, i, fixed = false) {
   const tz = m.fragments[0].tzOffsetMinutes;
   const tod = timeOfDay(localHour(m.start, tz));
   const photo = m.fragments.find((f) => f.type === 'image' && f.file);
   const words = m.fragments.find((f) => f.type === 'reflection' || f.type === 'quote');
   return {
     id: m.id, i, moment: m, place: momentName(m), named: m.fragments.some((f) => (f.place?.name || '').trim()), tod, mood: moodOfMoment(m, tod),
-    day: formatInZone(m.start, tz, { day: 'numeric', month: 'short' }), photo, words, form: landformFor(m),
+    day: formatInZone(m.start, tz, { day: 'numeric', month: 'short' }), photo, words, form: landformFor(m, { fixed }),
   };
 }
 
@@ -62,17 +62,17 @@ export async function renderRoute(root, trip) {
   await assignMissingMoments(trip.id);
   await sealDue(trip.id);   // a Moment whose last capture was more than an hour ago has ended (ADR-0007)
   const moments = momentsFromFragments(await db.listFragments(trip.id));
-  const info = moments.map(describeMoment);
+  const info = moments.map((m, i) => describeMoment(m, i, !!trip.demo));
   // each Moment's picture is a still of its own 3D scene, saved on its record; redone when its fragments change
   const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
   // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
   info.forEach((m) => {
-    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v17`;
+    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v18`;
     const rec = records.get(m.id);
     m.sealed = !!rec?.sealedAt;                       // open while the person is still there (ADR-0007)
     m.reveal = m.sealed && rec.revealed === false;    // sealed, not yet shown becoming its postcard
     m.fresh = !!rec?.thumb && rec.thumbKey === m.key;
-    m.still = m.sealed && !m.reveal && /\|v(9|10|11|12|13|14|15|16|17)$/.test(rec?.thumbKey || '') ? rec.thumb : null;
+    m.still = m.sealed && !m.reveal && /\|v(9|10|11|12|13|14|15|16|17|18)$/.test(rec?.thumbKey || '') ? rec.thumb : null;
     m.mask = m.still && rec.thumbMask && rec.thumbBox ? { blob: rec.thumbMask, box: rec.thumbBox } : null;   // a room: its cut-out follows the served table   // pictures from before v9 may be black   // open and unrevealed cards show no picture yet
     m.open = !m.sealed || m.reveal;                   // drawn as the blank pencil card
     m.since = formatInZone(m.moment.start, m.moment.fragments[0].tzOffsetMinutes, { hour: 'numeric', minute: '2-digit' });
@@ -90,7 +90,7 @@ export async function renderRoute(root, trip) {
   const lines = sheet.querySelector('.route-lines');
   // the land around each stop, cut from the Moment's own scene picture once it has one, in the shape of its land
   const lands = info.map((m, i) => {
-    const form = cutFor(m.moment), L = stopLand(stops[i], MW, seedOf(m.id) + 3, form);
+    const form = cutFor(m.moment, trip.demo), L = stopLand(stops[i], MW, seedOf(m.id) + 3, form);
     const bg = m.still ? `background-image:url('${blobUrl(m.still)}')` : '';
     const inner = LAYERS[form]
       ? LAYERS[form].map(([outline, k, depth], n) => { const c = stopLand(stops[i], MW, seedOf(m.id) + 3 + n * 7, outline, k).clip; return h('span', { class: `land-layer layer-${depth}` }, h('span', { class: 'land-cut', style: `clip-path:${c};-webkit-clip-path:${c};${bg}` })); })
@@ -378,7 +378,7 @@ function airLayer() {
 
 // The shape a stop's land is cut in on the route: its land form; a misty place with mountains is cut in layers of
 // ranges (misty peaks at the back, a middle range, low hills in front), each its own piece of paper
-const cutFor = (moment) => { const f0 = landformFor(moment), f = f0 === 'water' ? 'plain-mountains' : f0; if (f === 'hills') return 'layered-hills'; return f === 'plain-mountains' && /\b(mist|misty|fog|foggy|haze|hazy)\b/i.test(`${momentName(moment)} ${moment.fragments.map((x) => x.text || '').join(' ')}`) ? 'layered' : f; };
+const cutFor = (moment, fixed = false) => { const f0 = landformFor(moment, { fixed }), f = f0 === 'water' ? 'plain-mountains' : f0; if (f === 'hills') return 'layered-hills'; return f === 'plain-mountains' && /\b(mist|misty|fog|foggy|haze|hazy)\b/i.test(`${momentName(moment)} ${moment.fragments.map((x) => x.text || '').join(' ')}`) ? 'layered' : f; };
 const LAYERS = {   // outline, height, depth (0 = back)
   layered: [['mountains', 1, 0], ['mountains', 0.72, 1], ['hills', 0.42, 2]],
   'layered-hills': [['hills', 1, 0], ['hills', 0.74, 1], ['hills', 0.48, 2]],   // soft rolling hills, one behind another

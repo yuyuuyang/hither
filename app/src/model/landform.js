@@ -16,8 +16,9 @@ const WORDS = [
 ];
 
 /** @param {{place?: {name?: string}, fragments: object[]}} moment */
-export function landformFor(moment) {
-  const read = moment.fragments.map((f) => f.aiResult?.setting).find((s) => LANDFORMS.includes(s));
+export function landformFor(moment, { fixed = false } = {}) {
+  // fixed: from the place's name and words only, so a new reading cannot reshape it (the rehearsed demo trip)
+  const read = fixed ? null : moment.fragments.map((f) => f.aiResult?.setting).find((s) => LANDFORMS.includes(s));
   if (read) return read === 'plain' ? 'plain-mountains' : read;
   const name = (moment.place?.name || '').toLowerCase();
   const words = moment.fragments.map((f) => f.text || '').join(' ').toLowerCase();
