@@ -93,7 +93,7 @@ export async function renderRoute(root, trip) {
     const L = stopLand(stops[i], MW, seedOf(m.id) + 3, landformFor(m.moment));
     const inner = h('span', { class: 'land-cut', style: `clip-path:${L.clip};-webkit-clip-path:${L.clip};${m.still ? `background-image:url('${blobUrl(m.still)}')` : ''}` });
     const el = h('span', { class: 'stop-land', 'data-form': landformFor(m.moment), 'aria-hidden': 'true', style: `left:${L.left}px;top:${L.top}px;width:${L.width}px;height:${L.height}px`, hidden: m.still ? null : true }, inner);
-    el._L = L;
+    el._L = L; el._side = stops[i][0] > MW / 2 ? -1 : 1;
     if (m.mask) shapeCut(el, blobUrl(m.mask.blob), m.mask.box);
     sheet.insertBefore(el, lines);
     return el;
@@ -380,15 +380,14 @@ function shapeCut(land, maskUrl, box) {
   const L = land._L, [bx0, by0, bx1, by1, ar] = box, bw = bx1 - bx0, bh = by1 - by0;
   const x0 = Math.max(0, bx0 - bw * 0.3), x1 = Math.min(1, bx1 + bw * 0.3), y0 = Math.max(0, by0 - bh * 0.06), y1 = Math.min(1, by1 + bh * 0.6);
   const hgt = 330, bgH = hgt / (y1 - y0), bgW = bgH * ar, w = (x1 - x0) * bgW;
-  Object.assign(land.style, { left: `${L.left + L.width / 2 - w / 2}px`, top: `${L.top + L.height - hgt + 40}px`, width: `${w}px`, height: `${hgt}px` });
-  // torn edges: a little jitter along each side
-  const r = rng(Math.round(bx0 * 1e4)), edge = [], n = 14;
-  for (let k = 0; k <= n; k++) edge.push(`${(k / n * 100).toFixed(1)}% ${(r() * 2.2).toFixed(1)}%`);
-  for (let k = 1; k <= n; k++) edge.push(`${(100 - r() * 2.2).toFixed(1)}% ${(k / n * 100).toFixed(1)}%`);
-  for (let k = n - 1; k >= 0; k--) edge.push(`${(k / n * 100).toFixed(1)}% ${(100 - r() * 2.2).toFixed(1)}%`);
-  for (let k = n - 1; k >= 1; k--) edge.push(`${(r() * 2.2).toFixed(1)}% ${(k / n * 100).toFixed(1)}%`);
-  const clip = `polygon(${edge.join(', ')})`, size = `${bgW}px ${bgH}px`, pos = `${-x0 * bgW}px ${-y0 * bgH}px`;
-  Object.assign(land.querySelector('.land-cut').style, { clipPath: clip, webkitClipPath: clip, maskImage: 'none', webkitMaskImage: 'none', backgroundSize: size, backgroundPosition: pos });
+  // set further from the stop than the hills, clear of its postcard pin
+  Object.assign(land.style, { left: `${L.left + L.width / 2 - w / 2 + (land._side || 1) * 70}px`, top: `${L.top + L.height - hgt + 40}px`, width: `${w}px`, height: `${hgt}px` });
+  // a torn top that rises over the lamp in the middle and falls to the sides, torn sides, the bottom faded into the paper
+  const r = rng(Math.round(bx0 * 1e4)), edge = ['0% 100%'], n = 28;
+  for (let k = 0; k <= n; k++) { const t = k / n; edge.push(`${(t * 100).toFixed(1)}% ${((1 - Math.sin(Math.PI * t) ** 0.55) * 30 + r() * 1.8).toFixed(1)}%`); }
+  edge.push('100% 100%');
+  const clip = `polygon(${edge.join(', ')})`, size = `${bgW}px ${bgH}px`, pos = `${-x0 * bgW}px ${-y0 * bgH}px`, fade = 'linear-gradient(#000 55%, transparent 96%)';
+  Object.assign(land.querySelector('.land-cut').style, { clipPath: clip, webkitClipPath: clip, maskImage: fade, webkitMaskImage: fade, backgroundSize: size, backgroundPosition: pos });
 }
 
 // ---- each Moment's picture: a still of its 3D scene (made one at a time while the route is idle) ----

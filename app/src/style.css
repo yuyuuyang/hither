@@ -751,6 +751,8 @@ input[type='datetime-local'].field::-webkit-calendar-picker-indicator { opacity:
 .stop-land { position: absolute; display: block; filter: drop-shadow(-1px -1.5px 0 rgb(255 250 240 / .9)) drop-shadow(4px 9px 8px rgb(58 42 31 / .25)); pointer-events: none; }
 .stop-land[hidden] { display: none; }
 .land-cut { position: absolute; inset: 0; background-size: cover; background-position: center 34%; mask-image: linear-gradient(#000 70%, transparent); -webkit-mask-image: linear-gradient(#000 70%, transparent); }
+/* a room on the route: a light paper haze, so it sits at the same weight as the hills around the other stops */
+.stop-land[data-form="indoors"] .land-cut::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(246 241 228 / .3), rgb(246 241 228 / .12) 50%, rgb(246 241 228 / .25)); }
 /* the scene picture already holds the pieces, so the small stickers stay off */
 .pin.has-still .piece-small:not(.reading) { display: none; }
 /* mountain shapes: a soft pale haze over their upper part, so the peaks read as misty (the look the student picked) */
