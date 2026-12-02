@@ -67,12 +67,13 @@ export async function renderRoute(root, trip) {
   const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
   // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
   info.forEach((m) => {
-    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v11`;
+    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v12`;
     const rec = records.get(m.id);
     m.sealed = !!rec?.sealedAt;                       // open while the person is still there (ADR-0007)
     m.reveal = m.sealed && rec.revealed === false;    // sealed, not yet shown becoming its postcard
     m.fresh = !!rec?.thumb && rec.thumbKey === m.key;
-    m.still = m.sealed && !m.reveal && /\|v(9|10|11)$/.test(rec?.thumbKey || '') ? rec.thumb : null;   // pictures from before v9 may be black   // open and unrevealed cards show no picture yet
+    m.still = m.sealed && !m.reveal && /\|v(9|10|11|12)$/.test(rec?.thumbKey || '') ? rec.thumb : null;
+    m.mask = m.still && rec.thumbMask && rec.thumbBox ? { blob: rec.thumbMask, box: rec.thumbBox } : null;   // a room: its cut-out follows the served table   // pictures from before v9 may be black   // open and unrevealed cards show no picture yet
     m.open = !m.sealed || m.reveal;                   // drawn as the blank pencil card
     m.since = formatInZone(m.moment.start, m.moment.fragments[0].tzOffsetMinutes, { hour: 'numeric', minute: '2-digit' });
   });
@@ -92,6 +93,8 @@ export async function renderRoute(root, trip) {
     const L = stopLand(stops[i], MW, seedOf(m.id) + 3, landformFor(m.moment));
     const inner = h('span', { class: 'land-cut', style: `clip-path:${L.clip};-webkit-clip-path:${L.clip};${m.still ? `background-image:url('${blobUrl(m.still)}')` : ''}` });
     const el = h('span', { class: 'stop-land', 'data-form': landformFor(m.moment), 'aria-hidden': 'true', style: `left:${L.left}px;top:${L.top}px;width:${L.width}px;height:${L.height}px`, hidden: m.still ? null : true }, inner);
+    el._L = L;
+    if (m.mask) shapeCut(el, blobUrl(m.mask.blob), m.mask.box);
     sheet.insertBefore(el, lines);
     return el;
   });
@@ -370,18 +373,30 @@ function airLayer() {
   return air;
 }
 
+// A room's cut-out on the route follows the outline its scene sent with the picture (the served table, its chairs and
+// lamp): the picture is masked by it and the cut is sized so the table set stands on the stop, the size of the hills.
+function shapeCut(land, maskUrl, box) {
+  const L = land._L, [x0, y0, x1, y1, ar] = box, hgt = 230, bgH = hgt / (y1 - y0), bgW = bgH * ar, w = (x1 - x0) * bgW;
+  Object.assign(land.style, { left: `${L.left + L.width / 2 - w / 2}px`, top: `${L.top + L.height - hgt}px`, width: `${w}px`, height: `${hgt}px` });
+  const cut = land.querySelector('.land-cut'), size = `${bgW}px ${bgH}px`, pos = `${-x0 * bgW}px ${-y0 * bgH}px`, url = `url('${maskUrl}')`;
+  Object.assign(cut.style, { clipPath: 'none', webkitClipPath: 'none', maskImage: url, webkitMaskImage: url, maskSize: size, webkitMaskSize: size,
+    maskPosition: pos, webkitMaskPosition: pos, maskRepeat: 'no-repeat', webkitMaskRepeat: 'no-repeat', backgroundSize: size, backgroundPosition: pos });
+}
+
 // ---- each Moment's picture: a still of its 3D scene (made one at a time while the route is idle) ----
 function makeStills(trip, todo, pins, info, lands, sheet, reveals) {
   let frame = null, stopped = false, timer = 0;
   const onMessage = async (e) => {
     if (e.origin === location.origin && e.data?.hither === 'snapshot-failed') { frame?.remove(); frame = null; next(); return; }
     if (e.origin !== location.origin || e.data?.hither !== 'snapshot' || !(e.data.blob instanceof Blob)) return;
-    const { moment: id, key, blob } = e.data;
+    const { moment: id, key, blob, mask, box } = e.data;
     frame?.remove(); frame = null;
     try {
       const rec = (await db.getMoment(id)) || makeMoment({ tripId: trip.id, id });
-      await db.putMoment({ ...rec, thumb: blob, thumbKey: key });
+      const shaped = mask instanceof Blob && Array.isArray(box);
+      await db.putMoment({ ...rec, thumb: blob, thumbKey: key, thumbMask: shaped ? mask : null, thumbBox: shaped ? box : null });
       const i = info.findIndex((m) => m.id === id), art = pins[i]?.querySelector('.art');
+      if (shaped && lands[i]) shapeCut(lands[i], URL.createObjectURL(mask), box);
       if (info[i]?.reveal) { reveals.ready(id, URL.createObjectURL(blob)); next(); return; }   // a newly sealed postcard: shown by its reveal
       if (art) {
         const url = URL.createObjectURL(blob), fresh = h('span', { class: 'art art-still', style: `background-image:url('${url}')` });

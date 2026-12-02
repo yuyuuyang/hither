@@ -281,6 +281,8 @@ function diningWall(Pc) {
   }
   Pc.innerShade('#100b08', { alpha: 0.35, blurPx: 22 });
 }
+// the pieces whose outline is this Moment's cut-out on the home route (a restaurant: the served table, its chairs, its lamp)
+const OUTSIDE = [];
 // indoors: a room. A cream back wall with a window onto soft hills, a shelf of pots, a table and a warm lamp.
 if (INDOOR) {
   const wall = ROOM.wall;
@@ -381,10 +383,11 @@ if (INDOOR) {
     const pendant = P2.fromDrawing((g) => { D.rect(g, -0.04, HANG + 1.6, 0.08, 7); g.beginPath(); g.moveTo(-0.5, HANG + 1.75); g.quadraticCurveTo(-2.3, HANG + 1.4, -2.6, HANG + 0.2); for (let x = -2.6; x <= 2.6; x += 0.26) g.lineTo(x, HANG + ((Math.round((x + 2.6) / 0.26) % 2) ? -0.25 : 0.1)); g.lineTo(2.6, HANG + 0.2); g.quadraticCurveTo(2.3, HANG + 1.4, 0.5, HANG + 1.75); g.closePath(); g.fill(); }, { w: 5.6, h: HANG + 8.8, name: 'straw pendant' });
     const straw = (Pc) => { Pc.gradient('#d8b475', '#a8834f', Math.PI / 2); Pc.marks('hatch', { color: '#7a5a34', alpha: 0.35, size: 0.05 }); Pc.rim(); };
     TABLES.forEach(([x, z], k) => {
-      H.popup(chair(false), k === 0 ? white : wood, { x: x - 4.9, z: z - 0.6, yaw: 0 });
-      H.popup(k === 1 ? servedShape : tableShape, clothPaint(k === 1), { x, z, yaw: 0 });
-      H.popup(chair(true), wood, { x: x + 4.9, z: z - 0.6, yaw: 0 });
-      H.popup(pendant, straw, { x, z: z - 1.4, sway: 0.15 });
+      const keep = (h) => { if (k === 1) OUTSIDE.push(...[].concat(h).map((x) => x.group).filter(Boolean)); };   // the served table is the stop's cut-out on the route
+      keep(H.popup(chair(false), k === 0 ? white : wood, { x: x - 4.9, z: z - 0.6, yaw: 0 }));
+      keep(H.popup(k === 1 ? servedShape : tableShape, clothPaint(k === 1), { x, z, yaw: 0 }));
+      keep(H.popup(chair(true), wood, { x: x + 4.9, z: z - 0.6, yaw: 0 }));
+      keep(H.popup(pendant, straw, { x, z: z - 1.4, sway: 0.15 }));
       H.lamp(x + (k === 1 ? -CANDLE : CANDLE), TOP + 2.7, z + 0.4);   // the candle's light on the cloth
     });
   }
@@ -594,7 +597,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v11`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v12`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
   // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
   // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
   // keeps its drawn hills).
@@ -606,10 +609,30 @@ if (SNAP) {
     for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] + d[i + 1] + d[i + 2] > 60) light++;
     return light > 48 * 36 * 0.5;
   };
+  // the outline of the route cut-out: the same frame drawn again with only those pieces, flat white on nothing; its
+  // alpha is the mask, and the box (fractions of the picture) is where they sit in it
+  const outsideMask = () => {
+    const R = H.renderer, S = H.scene, el = R.domElement, keep = new Set(OUTSIDE), shown = new Map();
+    S.children.forEach((c) => { shown.set(c, c.visible); c.visible = keep.has(c) || [...keep].some((g) => { let p = g.parent; while (p) { if (p === c) return true; p = p.parent; } return false; }); });
+    const bg = S.background, fog = S.fog, white = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, toneMapped: false });
+    S.background = new THREE.Color('#000000'); S.fog = null; S.overrideMaterial = white;
+    R.render(S, H.camera);
+    const W = el.width, Hh = el.height, c = document.createElement('canvas'); c.width = W; c.height = Hh;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(el, 0, 0);
+    const img = g.getImageData(0, 0, W, Hh), d = img.data; let x0 = W, y0 = Hh, x1 = 0, y1 = 0;
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, a = d[i]; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a > 40 ? 255 : 0; if (a > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    g.putImageData(img, 0, 0);
+    S.overrideMaterial = null; S.background = bg; S.fog = fog; shown.forEach((v, ch) => { ch.visible = v; }); white.dispose();
+    return x1 > x0 ? { canvas: c, box: [x0 / W, y0 / Hh, (x1 + 1) / W, (y1 + 1) / Hh, W / Hh] } : null;
+  };
   let tries = 0;
   const take = () => {
     if (!drawn()) { if (++tries < 12) return setTimeout(take, 700); return parent.postMessage({ hither: 'snapshot-failed', moment: M.id }, location.origin); }
-    H.renderer.domElement.toBlob((blob) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob }, location.origin), 'image/jpeg', 0.86);
+    H.renderer.domElement.toBlob((blob) => {
+      const cut = OUTSIDE.length ? outsideMask() : null;
+      const send = (mask) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob, mask, box: cut?.box }, location.origin);
+      if (cut) cut.canvas.toBlob(send, 'image/png'); else send(null);
+    }, 'image/jpeg', 0.86);
   };
   setTimeout(take, 2300);   // the pieces have risen by then
 }
