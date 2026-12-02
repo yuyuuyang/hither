@@ -67,12 +67,12 @@ export async function renderRoute(root, trip) {
   const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
   // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
   info.forEach((m) => {
-    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v15`;
+    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v16`;
     const rec = records.get(m.id);
     m.sealed = !!rec?.sealedAt;                       // open while the person is still there (ADR-0007)
     m.reveal = m.sealed && rec.revealed === false;    // sealed, not yet shown becoming its postcard
     m.fresh = !!rec?.thumb && rec.thumbKey === m.key;
-    m.still = m.sealed && !m.reveal && /\|v(9|10|11|12|13|14|15)$/.test(rec?.thumbKey || '') ? rec.thumb : null;
+    m.still = m.sealed && !m.reveal && /\|v(9|10|11|12|13|14|15|16)$/.test(rec?.thumbKey || '') ? rec.thumb : null;
     m.mask = m.still && rec.thumbMask && rec.thumbBox ? { blob: rec.thumbMask, box: rec.thumbBox } : null;   // a room: its cut-out follows the served table   // pictures from before v9 may be black   // open and unrevealed cards show no picture yet
     m.open = !m.sealed || m.reveal;                   // drawn as the blank pencil card
     m.since = formatInZone(m.moment.start, m.moment.fragments[0].tzOffsetMinutes, { hour: 'numeric', minute: '2-digit' });
@@ -96,8 +96,8 @@ export async function renderRoute(root, trip) {
       ? LAYERS[form].map(([outline, k, depth], n) => { const c = stopLand(stops[i], MW, seedOf(m.id) + 3 + n * 7, outline, k).clip; return h('span', { class: `land-layer layer-${depth}` }, h('span', { class: 'land-cut', style: `clip-path:${c};-webkit-clip-path:${c};${bg}` })); })
       : h('span', { class: 'land-cut', style: `clip-path:${L.clip};-webkit-clip-path:${L.clip};${bg}` });
     const el = h('span', { class: 'stop-land', 'data-form': form, 'aria-hidden': 'true', style: `left:${L.left}px;top:${L.top}px;width:${L.width}px;height:${L.height}px`, hidden: m.still ? null : true }, ...[].concat(inner));
-    el._L = L; el._side = stops[i][0] > MW / 2 ? -1 : 1;
-    if (m.mask) cutAlong(el, blobUrl(m.mask.blob), m.mask.box);
+    el._L = L; el._side = stops[i][0] > MW / 2 ? -1 : 1; el._place = m.place;
+    if (m.mask) cutAlong(el, blobUrl(m.mask.blob), m.mask.box, blobUrl(m.still));
     sheet.insertBefore(el, lines);
     return el;
   });
@@ -386,9 +386,55 @@ const LAYERS = {   // outline, height, depth (0 = back)
 
 // A stop cut along what its scene sent with the picture: a room around its served table. Other land keeps its drawn
 // outline (rolling hills stay soft humps: a traced skyline was too flat for open sky, the student chose the humps).
-function cutAlong(land, maskUrl, box) {
-  if (land.dataset.form === 'indoors') return shapeCut(land, maskUrl, box);
+function cutAlong(land, maskUrl, box, still) {
+  if (land.dataset.form !== 'indoors') return;
+  if (box[5] === 1) return townCut(land, box, still);   // a restaurant: a little paper town, the place lit on its corner
+  shapeCut(land, maskUrl, box);
 }
+
+// A restaurant on the route: a short street in paper (two plain neighbours, the place itself in the middle with its
+// cornice, arched windows and a wide shop window), and through every window the candlelit room from its own picture.
+// Drawn in a 440 x 340 box, at the size of the other stops' land; its name on a black hanging sign.
+function townCut(land, box, still) {
+  const L = land._L, W = 400, Hh = 310, id = `t${++townN}`;
+  Object.assign(land.style, { left: `${L.left + L.width / 2 - W / 2 + (land._side || 1) * 140}px`, top: `${L.top + L.height - Hh + 34}px`, width: `${W}px`, height: `${Hh}px` });
+  land.dataset.town = '';
+  // the room picture, scaled so the served table fills the shop window and the room shows through the arches
+  const [bx0, by0, bx1, by1, ar] = box, iw = 230 / Math.max(0.2, bx1 - bx0), ih = iw / ar;
+  const ix = 199 - ((bx0 + bx1) / 2) * iw, iy = 284 - (by0 + (by1 - by0) * 0.8) * ih;   // the tables (the lower part of the box) in the shop window
+  const r = rng(Math.round(bx0 * 1e4) + 5), j = (v) => (v + (r() - 0.5) * 1.6).toFixed(1);
+  const words = String(land._place || '').toUpperCase().split(/\s+/).filter(Boolean).slice(0, 2);
+  const fs = Math.min(8, 34 / Math.max(3, ...words.map((w) => w.length)) * 1.5);
+  const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  let s = `<svg class="town-cut" viewBox="0 0 440 340" width="${W}" height="${Hh}" aria-hidden="true"><defs>
+<pattern id="room-${id}" patternUnits="userSpaceOnUse" x="${ix}" y="${iy}" width="${iw}" height="${ih}"><image href="${still}" width="${iw}" height="${ih}" preserveAspectRatio="none"/></pattern>
+<linearGradient id="fade-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset=".74" stop-color="#fff"/><stop offset=".98" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<mask id="m-${id}"><rect width="440" height="340" fill="url(#fade-${id})"/></mask></defs><g mask="url(#m-${id})">`;
+  const room = `url(#room-${id})`;
+  // left neighbour: a pitched-roof house
+  s += `<g class="town-piece"><path d="M30 340 L${j(30)} 186 L96 186 L96 340Z" fill="#dcc9ab"/><path d="M24 188 L63 ${j(150)} L102 188Z" fill="#a8806a"/>`;
+  for (const [x, y] of [[44, 206], [68, 206], [44, 254], [68, 254]]) s += `<rect x="${x}" y="${y}" width="13" height="19" rx="6" ry="6" fill="#8a6c55"/>`;
+  s += `</g>`;
+  // right neighbour: a flat roof with a stepped parapet
+  s += `<g class="town-piece"><path d="M300 340 L300 166 L328 166 L328 ${j(150)} L362 150 L362 166 L412 166 L412 340Z" fill="#d2bc9e"/>`;
+  for (const [x, y] of [[316, 186], [350, 186], [384, 186], [316, 238], [350, 238], [384, 238]]) s += `<rect x="${x}" y="${y}" width="15" height="22" fill="#8a6c55"/>`;
+  s += `</g>`;
+  // the place: cream walls, a terracotta cornice and a red dash frieze, three arched windows, a terracotta ground floor
+  s += `<g class="town-piece town-place"><rect x="100" y="112" width="198" height="228" fill="#f1dfc4"/><rect x="94" y="104" width="210" height="12" fill="#b4532f"/>`;
+  for (let x = 104; x < 296; x += 12) s += `<rect x="${x}" y="122" width="5" height="4" fill="#c24a2c"/>`;
+  s += `<path d="M184 212 q8 -14 16 0 t16 0" fill="none" stroke="#7a2e1c" stroke-width="2.4"/>`;
+  for (const x of [156, 210, 264]) s += `<path d="M${x - 17} 206 L${x - 17} 158 Q${x - 17} 138 ${x} 136 Q${x + 17} 138 ${x + 17} 158 L${x + 17} 206Z" fill="#5a2c1c"/><path d="M${x - 14} 203 L${x - 14} 159 Q${x - 14} 141 ${x} 140 Q${x + 14} 141 ${x + 14} 159 L${x + 14} 203Z" fill="${room}"/><path d="M${x - 14} 203 L${x - 14} 159 Q${x - 14} 141 ${x} 140 Q${x + 14} 141 ${x + 14} 159 L${x + 14} 203Z" fill="#ffc77a" opacity=".22"/>`;
+  s += `<rect x="100" y="222" width="198" height="118" fill="#c9743f"/><rect x="114" y="234" width="170" height="86" fill="#3a1e12"/><rect x="118" y="238" width="162" height="78" fill="${room}"/><rect x="118" y="238" width="162" height="78" fill="#ffc77a" opacity=".2"/><rect x="197" y="238" width="4" height="78" fill="#3a1e12"/>`;
+  // the hanging sign, its name read down it
+  if (words.length) {
+    s += `<rect x="104" y="128" width="22" height="${words.length > 1 ? 72 : 46}" fill="#1c1714"/>`;
+    words.forEach((w, n) => { s += `<text x="115" y="${150 + n * 34}" font-family="Georgia, serif" font-size="${fs.toFixed(1)}" fill="#f3e6c8" text-anchor="middle" textLength="${Math.min(18, w.length * fs * 0.7).toFixed(1)}" lengthAdjust="spacingAndGlyphs">${esc(w)}</text>`; });
+    s += `<path d="M108 ${words.length > 1 ? 168 : 160} L115 ${words.length > 1 ? 161 : 153} L122 ${words.length > 1 ? 168 : 160} L122 ${words.length > 1 ? 176 : 168} L108 ${words.length > 1 ? 176 : 168}Z" fill="#c9a23e"/>`;
+  }
+  s += `</g></g></svg>`;
+  land.innerHTML = s; land.hidden = false;
+}
+let townN = 0;
 
 // A room's cut-out on the route: a large torn-paper piece of its picture around the served table set (the box the
 // scene sent with the picture), with the wall behind it and the floor in front, so it reads as the room itself.
@@ -421,7 +467,7 @@ function makeStills(trip, todo, pins, info, lands, sheet, reveals) {
       const shaped = mask instanceof Blob && Array.isArray(box);
       await db.putMoment({ ...rec, thumb: blob, thumbKey: key, thumbMask: shaped ? mask : null, thumbBox: shaped ? box : null });
       const i = info.findIndex((m) => m.id === id), art = pins[i]?.querySelector('.art');
-      if (shaped && lands[i]) cutAlong(lands[i], URL.createObjectURL(mask), box);
+      if (shaped && lands[i]) cutAlong(lands[i], URL.createObjectURL(mask), box, URL.createObjectURL(blob));
       if (info[i]?.reveal) { reveals.ready(id, URL.createObjectURL(blob)); next(); return; }   // a newly sealed postcard: shown by its reveal
       if (art) {
         const url = URL.createObjectURL(blob), fresh = h('span', { class: 'art art-still', style: `background-image:url('${url}')` });
