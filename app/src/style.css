@@ -1062,7 +1062,7 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 /* ---- a test trips page (#/ring): every postcard stands edge-on around a paper oval; one trip comes in close ---- */
 .ring-page { min-height: 100vh; display: grid; justify-items: center; align-content: start; padding-top: 4vh; overflow: hidden; }
 .ring-top { margin: 0; }
-.ring-stage { --R: min(30vw, 400px, 46vh); --cw: calc(var(--R) * .21); --chh: calc(var(--cw) * .75); position: relative; width: min(94vw, 1180px); height: 74vh; perspective: 1600px; }
+.ring-stage { --R: min(30vw, 400px, 46vh); --cw: calc(var(--R) * .21 * var(--grow, 1)); --chh: calc(var(--cw) * .75); position: relative; width: min(94vw, 1180px); height: 74vh; perspective: 1600px; }
 .ring-tilt { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(64deg); transition: transform 1.5s cubic-bezier(.6,0,.2,1), opacity .5s; }
 .ring { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; transform: rotateZ(calc(var(--spin, 0) * 360deg)); transition: transform 1.5s cubic-bezier(.6,0,.2,1); }
 .ring-card { position: absolute; left: calc(var(--cw) / -2); top: calc(var(--chh) / -2); width: var(--cw); height: var(--chh); padding: 0; border: max(2px, calc(var(--cw) * .03)) solid #fbf7ef; background: #fbf7ef center / cover; cursor: pointer;
@@ -1136,3 +1136,12 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .ring-btn:active { transform: translateY(1px); }
 .ring-btn:focus-visible { outline: 2px solid #f3ead6; outline-offset: -6px; box-shadow: 0 0 0 3px #26406e, 0 10px 22px -12px rgb(30 24 18 / .5); }
 .ring-acts .ring-btn { font-size: 17px; padding: 16px 32px; font-weight: 400; }
+/* the ring, clearer: cards seen edge-on fade back and are not targets; a thin line joins each trip's name to its arc;
+   a quiet hint under the title says what to do */
+.ring-page:not(.close) .ring-card:not(.lit) { opacity: var(--vis, 1); }
+.ring-page:not(.close) .ring-card.edge { pointer-events: none; }
+.ring-leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; transition: opacity .4s; }
+.ring-leaders line { stroke: #9f9078; stroke-width: 1; stroke-dasharray: 2 4; }
+.close .ring-leaders { opacity: 0; }
+.ring-hint { margin: 10px 0 0; font: italic clamp(14px, calc(var(--R) * .045), 17px) var(--serif); color: #6a5c4c; white-space: nowrap; }
+.ring-card.lit { opacity: 1 !important; z-index: 2; }

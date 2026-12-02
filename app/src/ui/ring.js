@@ -12,7 +12,7 @@ import { rememberTrip } from './app.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const STILL = /\|v(9|10|11|12|13|14|15|16|17|18|19)$/;
-const SLOTS = 72;   // cards around the ring; a trip's arc repeats its own pictures to fill its share
+const GAP = 0.05;   // the gap between one trip's arc and the next (a share of the ring)
 
 export async function renderRing(root) {
   const trips = await db.listTrips();
@@ -24,24 +24,39 @@ export async function renderRing(root) {
     // its stops: each postcard (the scene's picture, else a photo), with its place
     const stops = moments.map((m) => { const r = records.get(m.id); const pic = (r?.thumb && STILL.test(r.thumbKey || '') ? r.thumb : null) || m.fragments.find((f) => f.type === 'image' && f.file)?.file; return { place: momentName(m), url: pic ? `url('${blobUrl(pic)}')` : svgUrl(landscapeSVG(seedOf(m.id), 'calm')) }; });
     // what fills its arc: the postcards and the photos taken there
-    const photos = fragments.filter((f) => f.type === 'image' && f.file).map((f) => ({ place: momentName(moments.find((m) => m.fragments.includes(f)) || { fragments: [f] }), url: `url('${blobUrl(f.file)}')` }));
+    stops.forEach((st, i) => { st.stop = i; });
+    const used = new Set(moments.map((m) => { const r = records.get(m.id); return r?.thumb && STILL.test(r.thumbKey || '') ? null : m.fragments.find((f) => f.type === 'image' && f.file)?.id; }).filter(Boolean));
+    const photos = fragments.filter((f) => f.type === 'image' && f.file && !used.has(f.id)).map((f) => { const i = moments.findIndex((m) => m.fragments.includes(f)); return { place: momentName(moments[i] || { fragments: [f] }), url: `url('${blobUrl(f.file)}')`, stop: Math.max(0, i) }; });
+    // each picture once (no repeats): the postcards, then the photos taken there
     return { t, first: times.length ? Math.min(...times) : null, last: times.length ? Math.max(...times) : null, stops, fill: [...stops, ...photos] };
   }))).filter((x) => x.stops.length).sort((a, b) => (a.first ?? 0) - (b.first ?? 0));   // around the ring in the order you went
 
   const when = (x) => x.first ? new Date(x.first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
   // each trip's share of the ring: by how many stops it has, never less than a sixth
-  const total = info.reduce((s, x) => s + Math.max(x.stops.length, 3), 0) || 1;
-  let at = 0;
-  const arcs = info.map((x) => { const share = Math.max(Math.max(x.stops.length, 3) / total, info.length > 1 ? 1 / 6 : 1); const a = { x, from: at, to: at + share }; at += share; return a; });
-  const scale = 1 / (at || 1); arcs.forEach((a) => { a.from *= scale; a.to *= scale; });
+  // each trip's arc is as long as its pictures need; a gap of bare paper between trips; the gaps fall at the back and
+  // front of the ring, where cards are seen edge-on, so each trip's arc runs round a readable side
+  const gaps = info.length > 1 ? GAP * info.length : 0, total = info.reduce((s, x) => s + x.fill.length, 0) || 1;
+  let at = 0.75 + (info.length > 1 ? GAP / 2 : 0);
+  const arcs = info.map((x) => { const share = (1 - gaps) * x.fill.length / total; const a = { x, from: at, to: at + share }; at += share + (info.length > 1 ? GAP : 0); return a; });
+  if (info.length === 2) { const L0 = arcs[0].to - arcs[0].from, L1 = arcs[1].to - arcs[1].from; arcs[0].from = 0.75 + GAP / 2 + (0.5 - GAP - L0) / 2; arcs[0].to = arcs[0].from + L0; arcs[1].from = 0.25 + GAP / 2 + (0.5 - GAP - L1) / 2; arcs[1].to = arcs[1].from + L1; }   // two trips: one each side
+  // with two trips each takes a whole side; their pictures spread along it, so the oval stays whole without repeats
+  if (info.length === 2) { arcs[0].from = 0.75 + GAP; arcs[0].to = 1.25 - GAP; arcs[1].from = 0.25 + GAP; arcs[1].to = 0.75 - GAP; }
+  // pictures never further apart than a twentieth of the ring: a small trip is a tight group in the middle of its side
+  arcs.forEach((a) => { const n = a.x.fill.length, len = Math.min(a.to - a.from, n / 20), mid = (a.from + a.to) / 2; a.from = mid - len / 2; a.to = mid + len / 2; });
+  // fewer pictures, larger cards (up to half as large again), so a small collection still makes a full ring
+  const count = info.reduce((s, x) => s + x.fill.length, 0);
+  const grow = Math.min(1.5, Math.max(1, Math.sqrt(40 / Math.max(1, count)) * 0.85));
 
   const ring = h('div', { class: 'ring' });
   const cards = [];
   arcs.forEach((arc) => {
-    const n = Math.max(arc.x.fill.length, Math.round((arc.to - arc.from) * SLOTS) - 1);
+    const n = arc.x.fill.length;
     for (let k = 0; k < n; k++) {
-      const u = arc.from + ((k + 0.5) / (n + 0.6)) * (arc.to - arc.from), item = arc.x.fill[k % arc.x.fill.length];
-      const c = h('button', { type: 'button', class: 'ring-card', tabindex: k < arc.x.stops.length ? '0' : '-1', 'aria-label': `${item.place}, ${arc.x.t.name}`, style: `--u:${u};background-image:${item.url}` });
+      const u = arc.from + ((k + 0.5) / n) * (arc.to - arc.from), item = arc.x.fill[k];
+      // how squarely the card faces the viewer (edge-on at the back and front of the ring): faded, and not a target
+      const face = Math.abs(Math.cos(u * Math.PI * 2)), vis = Math.min(1, Math.max(0.12, (face - 0.12) / 0.4));
+      const c = h('button', { type: 'button', class: 'ring-card', tabindex: k < arc.x.stops.length ? '0' : '-1', 'aria-label': `${item.place}, ${arc.x.t.name}`, style: `--u:${u};--vis:${vis.toFixed(2)};background-image:${item.url}` });
+      if (vis < 0.35) c.classList.add('edge');
       c._arc = arc; c._item = item; c._k = k; c._u = u;
       cards.push(c); ring.append(c);
     }
@@ -50,8 +65,13 @@ export async function renderRing(root) {
     const u = (a.from + a.to) / 2, ang = u * Math.PI * 2;
     return h('button', { type: 'button', class: 'ring-label', style: `--lx:${Math.cos(ang)};--ly:${Math.sin(ang)}`, onclick: () => choose(a) }, a.x.t.name, h('sup', {}, String(a.x.stops.length).padStart(2, '0')));
   });
-  const centre = h('div', { class: 'ring-centre', 'aria-live': 'polite' }, h('p', { class: 'ring-hello' }, 'Where you have been'));
-  const stage = h('div', { class: 'ring-stage' }, h('div', { class: 'ring-tilt' }, ring), centre, ...labels);
+  const leaders = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); leaders.setAttribute('class', 'ring-leaders'); leaders.setAttribute('aria-hidden', 'true');
+  labels.forEach((lab) => { const l = document.createElementNS('http://www.w3.org/2000/svg', 'line'); leaders.append(l); lab._line = l; });
+  const TOUCH = matchMedia('(hover: none)').matches;
+  const hint = () => h('p', { class: 'ring-hint' }, TOUCH ? 'Tap a postcard to look, again to open' : 'Point at a postcard to look, click to open');
+  const centre = h('div', { class: 'ring-centre', 'aria-live': 'polite' }, h('p', { class: 'ring-hello' }, 'Where you have been'), hint());
+  const stage = h('div', { class: 'ring-stage' }, h('div', { class: 'ring-tilt' }, ring), leaders, centre, ...labels);
+  stage.style.setProperty('--grow', grow.toFixed(2));
   const panel = h('section', { class: 'ring-panel', hidden: true, 'aria-live': 'polite' });
   const main = h('main', { class: 'start ring-page' },
     h('div', { class: 'home-hills', 'aria-hidden': 'true', style: `background-image:${svgUrl(landingHillsSVG('fresh'))}` }),
@@ -71,7 +91,15 @@ export async function renderRing(root) {
       const r = mine[Math.floor(mine.length / 2)].getBoundingClientRect();
       let ex = (r.left + r.width / 2 - cx) / rx, ey = (r.top + r.height / 2 - cy) / ry; const d = Math.hypot(ex, ey) || 1; ex /= d; ey /= d;
       const w = lab.offsetWidth, hh = lab.offsetHeight;
-      lab.style.left = `${cx + ex * (rx + 16 + w / 2) - box.left}px`; lab.style.top = `${cy + ey * (ry + 14 + hh / 2) - box.top}px`;
+      let lx = cx + ex * (rx + 30 + w / 2), ly = cy + ey * (ry + 22 + hh / 2);
+      // kept on the page: a name that would run off the side sits above or below its arc instead
+      const minX = w / 2 + 14, maxX = innerWidth - w / 2 - 14; let moved = false;
+      if (lx < minX || lx > maxX) { moved = true; lx = Math.min(maxX, Math.max(minX, r.left + r.width / 2)); ly = (ey >= 0 ? Math.max(r.bottom, cy + ry * .55) + hh / 2 + 18 : Math.min(r.top, cy - ry * .55) - hh / 2 - 18); }
+      lab.style.left = `${lx - box.left}px`; lab.style.top = `${ly - box.top}px`;
+      // a thin line from the arc's edge to its name
+      const ax = moved ? r.left + r.width / 2 : cx + ex * (rx + 4), ay = moved ? (ly > r.top ? r.bottom + 4 : r.top - 4) : cy + ey * (ry + 4);
+      const bx = moved ? lx : lx - ex * (w / 2 + 6), by = moved ? (ly > ay ? ly - hh / 2 - 2 : ly + hh / 2 + 2) : ly - ey * (hh / 2 + 2);
+      lab._line.style.display = moved ? 'none' : ''; lab._line.setAttribute('x1', ax - box.left); lab._line.setAttribute('y1', ay - box.top); lab._line.setAttribute('x2', bx - box.left); lab._line.setAttribute('y2', by - box.top);
     });
   };
   // measured after the layout settles: on load, and whenever the stage changes size
@@ -79,12 +107,18 @@ export async function renderRing(root) {
   later(); const ro = new ResizeObserver(later); ro.observe(stage); onLeave(() => ro.disconnect());
   let paused = false; ring.style.setProperty('--spin', 0);   // the ring stands still; its names stay beside their arcs
 
-  const show = (item, arc) => { centre.replaceChildren(h('p', { class: 'ring-title' }, item.place), h('span', { class: 'ring-pic', style: `background-image:${item.url}` }), h('p', { class: 'ring-trip' }, arc.x.t.name)); };
-  const rest = () => centre.replaceChildren(h('p', { class: 'ring-hello' }, 'Where you have been'));
+  const show = (item, arc) => { centre.replaceChildren(h('p', { class: 'ring-title' }, item.place), h('span', { class: 'ring-pic', style: `background-image:${item.url}` }), h('p', { class: 'ring-trip' }, arc.x.t.name, TOUCH ? ' · tap again to open' : '')); };
+  const rest = () => centre.replaceChildren(h('p', { class: 'ring-hello' }, 'Where you have been'), hint());
   ring.addEventListener('pointerover', (e) => { const c = e.target.closest('.ring-card'); if (!c || main.classList.contains('close')) return; paused = true; show(c._item, c._arc); c.classList.add('lit'); });
   ring.addEventListener('pointerout', (e) => { const c = e.target.closest('.ring-card'); if (!c) return; c.classList.remove('lit'); if (!main.classList.contains('close')) { paused = false; rest(); } });
   ring.addEventListener('focusin', (e) => { const c = e.target.closest('.ring-card'); if (c && !main.classList.contains('close')) show(c._item, c._arc); });
-  ring.addEventListener('click', (e) => { const c = e.target.closest('.ring-card'); if (c) choose(c._arc, c._k % c._arc.x.stops.length); });
+  let looked = null;
+  ring.addEventListener('click', (e) => {
+    const c = e.target.closest('.ring-card'); if (!c || main.classList.contains('close')) return;
+    const touch = TOUCH || e.pointerType === 'touch';
+    if (touch && looked !== c) { cards.forEach((k) => k.classList.remove('lit')); looked = c; c.classList.add('lit'); show(c._item, c._arc); return; }   // first tap: look
+    looked = null; choose(c._arc, c._item.stop ?? 0);
+  });
 
   // ---- close: the ring swings in, the trip's postcards stack on the right, its name and stop on the left ----
   let chosen = null, step = 0;
