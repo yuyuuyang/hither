@@ -92,6 +92,11 @@ const ROOM = (() => {
 const wallPhoto = photos.find((x) => x.img && x.f.imageKind !== 'object');
 // a meal out: an indoor moment about food or a restaurant gets dining tables and chairs, and its dish is served on one
 const DINING = form === 'indoors' && (/\b(dinner|lunch|breakfast|brunch|meal|steak|menu|dish|plate|restaurant|caf[eé]|bistro|diner|food|ate|eat|tasted?|waiter|served)\b/i.test(`${place} ${M.fragments.map((f) => f.text || '').join(' ')}`) || photos.some((x) => x.f.imageKind === 'object' && /\b(food|dish|plate|meal|meat|steak|pan|bowl of|served|grilled|soup|rice|noodles|curry|dessert|cake|pizza|burger)\b/i.test(x.f.aiResult?.description || '')));   // an object photo counts only when the AI saw food in it
+// any other room (a classroom, a studio, a hostel): a quiet room around one long table, its object photos standing on it
+const QUIET = form === 'indoors' && !DINING;
+const NIGHT_IN = tod === 'evening' || tod === 'night';
+const ON_TABLE = QUIET ? photos.filter((x) => x.img && x.f.imageKind === 'object').slice(0, 3) : [];
+const PRINT = [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]];   // an object not traced yet stands as a print
 const TABLES = [[-20, -6.5], [0, -6.5], [20, -6.5]];   // x, z of each dining table; the dish goes on the middle one
 // the dish served on the middle table: its photo cut along the AI's outline, standing on the tabletop
 // without the AI's trace yet (offline, or not read), a dish is cut as an oval around the middle of its photo: plates are round
@@ -120,8 +125,12 @@ const DINE_LIGHT = {
   key: '#ffcf96', ki: 2.4, dir: [-0.35, 0.85, 0.45], fill: '#6e5a72', fi: 1.0, sky: '#f6d8ae', skyG: '#4a3426', si: 0.85, leak: '#e8b070', glow: 0.9, lamp: 5,
   post: { exposure: 1.08, tint: [1.04, 0.98, 0.92], saturation: 1.02, contrast: 1.06, haze: '#3a2a22', hazeStart: 40, hazeEnd: 110, hazeAmount: 0.12, vignette: 0.16, vignetteColor: '#24160f', shadowTint: '#3e2434' },
 };
+const ROOM_DAY = {
+  key: '#fff1da', ki: 2.8, dir: [-0.75, 0.62, 0.45], fill: '#d6dbe6', fi: 1.4, sky: '#fbf5ea', skyG: '#d8cab2', si: 1.1, leak: '#f2e2c6',
+  post: { exposure: 1.1, tint: [1.02, 1.0, 0.97], saturation: 0.98, contrast: 1.04, haze: '#efe5d3', hazeStart: 40, hazeEnd: 110, hazeAmount: 0.12, vignette: 0.06, vignetteColor: '#b9a68a', shadowTint: '#6c6a80' },
+};
 const H = createHarness({
-  ground: P.rim, autoOpen: false, stock: '#fbf7ef', moods: { ...MOODS, paper: DINING ? DINE_LIGHT : GOLDEN ? GOLD_LIGHT : PAPER_LIGHT }, mood: 'paper',
+  ground: P.rim, autoOpen: false, stock: '#fbf7ef', moods: { ...MOODS, paper: DINING || (QUIET && NIGHT_IN) ? DINE_LIGHT : QUIET ? ROOM_DAY : GOLDEN ? GOLD_LIGHT : PAPER_LIGHT }, mood: 'paper',
   view: { pitch: 22, dist: 44, target: [0, 3, -6] },
   bounds: { x0: -64, x1: 64, z0: -46, z1: 30 },
 });
@@ -145,7 +154,7 @@ const RIVER_Z = (x) => -10.6 + Math.sin(x / 11 + 0.8) * 0.9;
 H.printGround(({ g, ppu, X, Z, washes, drifts, rnd }) => {
   if (INDOOR) {
     // a wooden floor of printed boards, warm, with a soft rug under the pieces
-    const wood = DINING ? '#6a4630' : ROOM.wood;   // a restaurant's boards are dark, whatever the photo's colours
+    const wood = DINING ? '#6a4630' : QUIET ? (NIGHT_IN ? '#8a6446' : '#b48a5e') : ROOM.wood;   // a restaurant's boards are dark, whatever the photo's colours
     g.fillStyle = wood; g.fillRect(X(-70), Z(-20), X(70) - X(-70), Z(30) - Z(-20));
     for (let z = -20, k = 0; z < 30; z += 1.6, k++) {
       g.fillStyle = P2.rgba(P2.shade(wood, k % 2 ? -0.08 : 0.05), 0.9); g.fillRect(X(-70), Z(z), X(70) - X(-70), 1.5 * ppu);
@@ -156,8 +165,13 @@ H.printGround(({ g, ppu, X, Z, washes, drifts, rnd }) => {
       const blob = (cx, cz, rx, rz, n, j) => { g.beginPath(); for (let i = 0; i <= n; i++) { const t = i / n * Math.PI * 2, k = 1 + (rnd() - 0.5) * j; g.lineTo(X(cx + Math.cos(t) * rx * k), Z(cz + Math.sin(t) * rz * k)); } g.closePath(); g.fill(); };
       g.fillStyle = '#ece0c8'; blob(-4, -1.2, 5.6, 2.4, 26, 0.18);
       g.fillStyle = P2.rgba('#4a2f20', 0.85); for (const [cx, cz, rx, rz] of [[-7, -1.6, 1.3, 0.8], [-3.2, -0.2, 1, 0.6], [-0.8, -2, 1.1, 0.7]]) blob(cx, cz, rx, rz, 14, 0.3);
+    } else if (QUIET) {   // a plain woven rug under the table, in a soft colour of the photo, with a thin border
+      const rug = P2.mix(ROOM.cloth[0] || '#8a7a5a', '#e9dcc4', 0.7);
+      g.fillStyle = rug; g.fillRect(X(-13), Z(-12), X(13) - X(-13), Z(-3) - Z(-12));
+      g.strokeStyle = P2.rgba(P2.shade(rug, -0.25), 0.7); g.lineWidth = 0.14 * ppu; g.strokeRect(X(-12.4), Z(-11.4), X(12.4) - X(-12.4), Z(-3.6) - Z(-11.4));
+      g.strokeStyle = P2.rgba('#fbf7ef', 0.25); g.lineWidth = 0.04 * ppu; for (let z = -11.8; z < -3.2; z += 0.35) { g.beginPath(); g.moveTo(X(-12.8), Z(z)); g.lineTo(X(12.8), Z(z)); g.stroke(); }
     } else for (let k = 0, z = -6; z < 6; z += 0.9, k++) { g.fillStyle = P2.rgba(ROOM.cloth[k % ROOM.cloth.length], 0.85); g.fillRect(X(-24), Z(z), X(24) - X(-24), 0.9 * ppu); }
-    if (!DINING) g.strokeStyle = P2.rgba('#fbf7ef', 0.35), g.lineWidth = 0.06 * ppu; if (!DINING) for (let x = -24; x <= 24; x += 0.6) { g.beginPath(); g.moveTo(X(x), Z(-6)); g.lineTo(X(x), Z(6)); g.stroke(); }
+    if (!DINING && !QUIET) g.strokeStyle = P2.rgba('#fbf7ef', 0.35), g.lineWidth = 0.06 * ppu; if (!DINING && !QUIET) for (let x = -24; x <= 24; x += 0.6) { g.beginPath(); g.moveTo(X(x), Z(-6)); g.lineTo(X(x), Z(6)); g.stroke(); }
   } else if (BEACH || CITY) {
     const base = BEACH ? '#e9d7ae' : '#b9b1a3';
     washes(BEACH ? ['#efe0bc', '#e4cfa2', '#efe0bc', '#f3e8cc'] : ['#bdb5a6', '#aea596', '#c4bcae', '#b2aa9b']);
@@ -290,12 +304,48 @@ function diningWall(Pc) {
 }
 // the pieces whose outline is this Moment's cut-out on the home route (a restaurant: the served table, its chairs, its lamp)
 const OUTSIDE = [];
+// a quiet room's back wall: soft plaster in the photo's colours over a painted wainscot, one tall window with the sky of
+// the hour (the land outside by day, a moon by night) and a curtain, the place's own photo framed, a shelf of books
+function quietWall(Pc) {
+  const { g } = Pc, plaster = P2.mix('#efe5d3', ROOM.wall, 0.18), wain = P2.mix('#7d8a72', ROOM.cloth[0] || '#7d8a72', 0.25), frame = '#8a6446';
+  Pc.gradient(P2.shade(plaster, 0.03), P2.shade(plaster, -0.06), Math.PI / 2);
+  Pc.marks('dot', { color: P2.shade(plaster, -0.2), alpha: 0.14, size: 0.02, density: 0.3 });
+  Pc.layer((gg) => { gg.fillRect(-75, 0, 150, 6); }, wain, { depth: 1, shadow: 0.4 });
+  Pc.layer((gg) => { gg.fillRect(-75, 6, 150, 0.4); }, frame, { depth: 0.6 });
+  const wx = -15, wy = 8, ww = 13, wh = 12;
+  Pc.layer((gg) => { gg.fillRect(wx - 0.6, wy - 0.6, ww + 1.2, wh + 1.2); }, frame, { depth: 1 });
+  Pc.draw(() => {
+    const sky = g.createLinearGradient(0, wy + wh, 0, wy);
+    if (NIGHT_IN) { sky.addColorStop(0, '#24345c'); sky.addColorStop(1, '#4a5984'); } else { sky.addColorStop(0, P2.mix(P.sky[1], '#ffffff', 0.25)); sky.addColorStop(1, P.sky[0]); }
+    g.fillStyle = sky; g.fillRect(wx, wy, ww, wh);
+    if (NIGHT_IN) {
+      g.fillStyle = '#f1e2b6'; g.beginPath(); g.arc(wx + ww * 0.7, wy + wh * 0.74, 1.1, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,246,216,.85)'; for (const [a, b] of [[0.2, 0.82], [0.36, 0.6], [0.5, 0.9], [0.86, 0.45], [0.14, 0.42]]) { g.beginPath(); g.arc(wx + ww * a, wy + wh * b, 0.09, 0, 7); g.fill(); }
+    } else for (const [k, hgt] of [[1, 3.2], [2, 2.2]]) {   // the land outside, two soft ridges
+      g.fillStyle = P.hills[k]; g.beginPath(); g.moveTo(wx, wy); for (let t = 0; t <= ww; t += 0.5) g.lineTo(wx + t, wy + hgt + Math.sin(t * 0.45 + k) * 0.8); g.lineTo(wx + ww, wy); g.fill();
+    }
+    g.fillStyle = frame; g.fillRect(wx + ww / 2 - 0.12, wy, 0.24, wh); g.fillRect(wx, wy + wh * 0.55, ww, 0.24);
+  });
+  const curtain = P2.mix(ROOM.cloth[1] || '#c4963f', '#efe5d3', 0.45);
+  Pc.layer((gg) => { gg.beginPath(); gg.moveTo(wx - 2.6, wy + wh + 1); gg.lineTo(wx - 0.3, wy + wh + 1); gg.quadraticCurveTo(wx - 1.4, wy + wh * 0.5, wx - 0.2, wy - 0.6); gg.lineTo(wx - 2.8, wy - 0.6); gg.closePath(); gg.fill(); }, curtain, { depth: 1.2, shadow: 0.5 });
+  if (wallPhoto) {
+    const img = wallPhoto.img, H2 = 8, W2 = Math.min(14, H2 * img.width / img.height), x0 = 5, y0 = 9;
+    Pc.layer((gg) => { gg.fillRect(x0 - 0.6, y0 - 0.6, W2 + 1.2, H2 + 1.2); }, '#4a3020', { depth: 1 });
+    Pc.draw(() => { g.save(); g.translate(x0, y0 + H2); g.scale(1, -1); g.drawImage(img, 0, 0, W2, H2); g.restore(); });
+  }
+  const sx = wallPhoto ? 24 : 6, sy = 12, books = ['#6b3550', '#3f4c6b', '#c4963f', '#5f6e4a', '#8a3a2c', '#3f4c6b', '#c4963f'];
+  Pc.layer((gg) => { gg.fillRect(sx, sy, 9, 0.4); }, frame, { depth: 1, shadow: 0.5 });
+  let bx = sx + 0.6;
+  books.forEach((c, k) => { const w = 0.5 + ((k * 37) % 5) * 0.08, hgt = 1.6 + ((k * 53) % 7) * 0.12, x = bx; Pc.layer((gg) => { gg.fillRect(x, sy + 0.4, w, hgt); }, c, { depth: 0.6, shadow: 0.3 }); bx += w + 0.08; });
+  Pc.innerShade(NIGHT_IN ? '#2a1a12' : '#6b5a44', { alpha: NIGHT_IN ? 0.35 : 0.2, blurPx: 20 });
+}
 // indoors: a room. A cream back wall with a window onto soft hills, a shelf of pots, a table and a warm lamp.
 if (INDOOR) {
   const wall = ROOM.wall;
   H.popup(P2.shape.rect(150, 24), (Pc) => {
     const { g } = Pc;
     if (DINING) { diningWall(Pc); return; }
+    if (QUIET) { quietWall(Pc); return; }
     Pc.gradient(P2.shade(wall, 0.04), P2.shade(wall, -0.08), Math.PI / 2);
     Pc.marks('dot', { color: P2.shade(wall, -0.25), alpha: 0.18, size: 0.02, density: 0.3 });
     if (wallPhoto) {
@@ -325,7 +375,7 @@ if (INDOOR) {
     for (const [bx, y, bw, bh] of [[-7, 0.3, 0.7, 1.4], [-4.6, 0.3, 0.9, 1.1], [-2, 0.3, 0.6, 1.8], [1.2, 0.3, 1, 1.2], [4.4, 0.3, 0.7, 1.6], [7, 0.3, 0.6, 1.1], [-6, 4.7, 0.8, 1.3], [-2.8, 4.7, 0.6, 2], [0.6, 4.7, 1, 1], [3.8, 4.7, 0.7, 1.5], [6.6, 4.7, 0.8, 1.2]])
       D.poly(g, [[bx - bw * 0.7, y], [bx + bw * 0.7, y], [bx + bw, y + bh * 0.6], [bx + bw * 0.5, y + bh], [bx - bw * 0.5, y + bh], [bx - bw, y + bh * 0.6]]);
   }, { w: 18.4, h: 9.3, name: 'shelf' });
-  if (!DINING) H.popup(shelfPts, (Pc) => { Pc.fill('#8a5a3a'); Pc.marks('hatch', { color: '#5e3c25', alpha: 0.3, size: 0.05 }); Pc.rim(); }, { x: -34, z: -15.5 });
+  if (!DINING && !QUIET) H.popup(shelfPts, (Pc) => { Pc.fill('#8a5a3a'); Pc.marks('hatch', { color: '#5e3c25', alpha: 0.3, size: 0.05 }); Pc.rim(); }, { x: -34, z: -15.5 });
   if (DINING) {
     // dining tables: a tabletop with a cloth hanging down in the photo's colours, a woven hem, legs below; a chair
     // either side. The middle table carries the dish (one connected cut-out: the plate stands on the tabletop).
@@ -398,12 +448,55 @@ if (INDOOR) {
       H.lamp(x + (k === 1 ? -CANDLE : CANDLE), TOP + 2.7, z + 0.4);   // the candle's light on the cloth
     });
   }
-  // a low table, the lamp above it
-  if (!DINING) H.popup(P2.fromDrawing((g) => { D.rect(g, -6, 3, 12, 0.5); D.rect(g, -5.4, 0, 0.4, 3); D.rect(g, 5, 0, 0.4, 3); }, { w: 12.4, h: 3.6, name: 'table' }),
-    (Pc) => { Pc.gradient('#9a6a44', '#6b4a33', 0); Pc.rim(); }, { x: 18, z: -9 });
-  if (!DINING) H.popup(P2.fromDrawing((g) => { D.rect(g, -0.08, 0, 0.16, 7); D.poly(g, [[-1.3, 7], [1.3, 7], [0.7, 8.4], [-0.7, 8.4]]); }, { w: 2.8, h: 8.6, name: 'lamp' }),
-    (Pc) => { Pc.fill('#4a3424'); Pc.layer((g) => { g.beginPath(); g.moveTo(-1.3, 7); g.lineTo(1.3, 7); g.lineTo(0.7, 8.4); g.lineTo(-0.7, 8.4); g.fill(); }, '#f2d39a', { depth: 0.7 }); Pc.rim(); }, { x: 30, z: -11 });
-  if (!DINING) H.lamp(30, 7.2, -10.6);
+  if (QUIET) {
+    const TOP = 3.4, Wt = 6.5, TZ = -9.5, LX = Wt - 1.3;
+    // each object photo stands on the tabletop, cut along the AI's outline (or as a print until it is read)
+    const objs = ON_TABLE.map((x, k, all) => {
+      const img = x.img, traced = Array.isArray(x.f.aiResult?.outline) && x.f.aiResult.outline.length >= 8, o = traced ? x.f.aiResult.outline : PRINT;
+      const xs = o.map((q) => q[0]), ys = o.map((q) => q[1]), bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+      const ar = ((bx1 - bx0) * img.width) / ((by1 - by0) * img.height);
+      let dh = 2.8, dw = dh * ar; if (dw > 4) { dw = 4; dh = dw / ar; }
+      const cx = all.length === 1 ? -1.2 : -Wt + 2.2 + k * ((2 * Wt - 6) / (all.length - 1));
+      const poly = o.map(([px, py]) => [cx + ((px - bx0) / (bx1 - bx0) - 0.5) * dw, TOP - 0.05 + (1 - (py - by0) / (by1 - by0)) * dh]);
+      return { poly, img, sW: dw / (bx1 - bx0), sH: dh / (by1 - by0), bx0, by0, dw, dh, cx, print: !traced };
+    });
+    const lamp = (g) => {   // a desk lamp at the table's end: base, two arms, a shade tipped toward the table
+      D.ell(g, LX, TOP + 0.12, 0.7, 0.16);
+      D.poly(g, [[LX - 0.08, TOP + 0.1], [LX + 0.08, TOP + 0.1], [LX - 0.9, TOP + 2.4], [LX - 1.06, TOP + 2.32]]);
+      D.poly(g, [[LX - 1.06, TOP + 2.32], [LX - 0.9, TOP + 2.4], [LX - 1.9, TOP + 3.3], [LX - 2.04, TOP + 3.2]]);
+      D.poly(g, [[LX - 2.3, TOP + 3.5], [LX - 1.4, TOP + 3.0], [LX - 1.9, TOP + 2.1], [LX - 2.9, TOP + 2.6]]);
+    };
+    const tableShape = P2.fromDrawing((g) => {
+      D.rect(g, -Wt, TOP - 0.4, 2 * Wt, 0.4); D.rect(g, -Wt + 0.4, 0, 0.32, TOP - 0.38); D.rect(g, Wt - 0.72, 0, 0.32, TOP - 0.38); D.rect(g, -Wt + 0.4, TOP - 1.0, 2 * Wt - 0.8, 0.22);
+      lamp(g); objs.forEach((o) => D.poly(g, o.poly));
+    }, { w: 2 * Wt + 0.4, h: TOP + 3.9, res: 50, name: 'room table' });
+    const tablePaint = (Pc) => {
+      const { g } = Pc;
+      Pc.gradient('#b88a5c', '#8a6446', Math.PI / 2);
+      Pc.marks('hatch', { color: '#6b4a33', alpha: 0.16, size: 0.05 });
+      Pc.layer((gg) => { gg.fillRect(-Wt, TOP - 0.4, 2 * Wt, 0.4); }, '#c99a6a', { depth: 0.5, shadow: 0.2 });
+      Pc.layer((gg) => lamp(gg), '#2f3a33', { depth: 0.6, shadow: 0.3 });
+      objs.forEach((o) => Pc.draw(() => {
+        g.save(); g.beginPath(); o.poly.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.clip();
+        if (o.print) { g.fillStyle = '#fbf7ef'; g.fill(); }
+        g.translate(o.cx - o.dw / 2 - o.bx0 * o.sW, TOP - 0.05 + o.dh + o.by0 * o.sH); g.scale(1, -1);
+        g.drawImage(o.img, 0, 0, o.sW, o.sH); g.restore();
+      }));
+      Pc.rim();
+    };
+    const chair = (flip) => P2.fromDrawing((g) => {
+      const s = flip ? -1 : 1, Q = (pts) => D.poly(g, pts.map(([x, y]) => [x * s, y]));
+      Q([[-1.05, 0], [-0.82, 0], [-0.7, 2.05], [-0.95, 2.05]]); Q([[0.82, 0], [1.05, 0], [0.95, 2.05], [0.7, 2.05]]);
+      D.rect(g, -1.15, 2, 2.3, 0.28); Q([[-1.12, 2.1], [-0.88, 2.1], [-1.05, 4.3], [-1.3, 4.3]]); Q([[-1.32, 3.7], [-0.6, 3.7], [-0.6, 4.3], [-1.32, 4.3]]);
+    }, { w: 2.8, h: 4.6, name: 'chair' });
+    const wood = (Pc) => { Pc.gradient('#c89c6c', '#9a7048', 0.3); Pc.rim(); };
+    OUTSIDE.push(...[
+      H.popup(tableShape, tablePaint, { x: 0, z: TZ, yaw: 0 }),
+      H.popup(chair(false), wood, { x: -Wt - 1.7, z: TZ - 0.5, yaw: 0 }),
+      H.popup(chair(true), wood, { x: Wt + 1.7, z: TZ - 0.5, yaw: 0 }),
+    ].flatMap((h) => [].concat(h).map((x) => x.group)).filter(Boolean));
+    H.lamp(LX - 2.2, TOP + 2.6, TZ + 0.5);   // the desk lamp, lit in the evening
+  }
 }
 
 // the fragments, spread along the walk from left to right
@@ -422,6 +515,7 @@ const photoPaint = (img) => (Pc) => {
 for (const { f, img } of photos) {
   if (INDOOR && wallPhoto && f === wallPhoto.f) continue;   // it hangs on the wall
   if (dishPhoto && f === dishPhoto.orig) continue;           // it is served on the middle table
+  if (ON_TABLE.some((x) => x.f === f)) continue;              // it stands on the room's table
   // an object (a dish, a ticket, a cup) is cut out of its photo along the outline the AI traced: a paper cut-out
   const outline = f.aiResult?.outline;
   if (img && f.imageKind === 'object' && Array.isArray(outline) && outline.length >= 8) {
@@ -504,12 +598,12 @@ for (let i = 0; i < (INDOOR || CITY ? 0 : BEACH ? 5 : 10); i++) {
 // the things the fragments show or name, as paper pieces (moving ones go to paper-life once it exists)
 const lifeQueue = [];
 const lifeLater = new Proxy({}, { get: (_, k) => (...args) => lifeQueue.push([k, args]) });
-const CUSTOMS = customPieces() && !DINING ? reads.map((x) => x.custom).filter(Boolean) : [];
+const CUSTOMS = customPieces() && !INDOOR ? reads.map((x) => x.custom).filter(Boolean) : [];
 // indoors there are no grazing animals; at a meal the plate and the grill are already the traced dish
 // and the AI's own traced animal (or thing) on the ground stands in for the generic grazers
 const SKIP = new Set([...(INDOOR || CUSTOMS.some((c) => c.place === 'ground' || c.place === 'water') ? ['animals'] : []), ...(DINING ? ['pottery', 'fire', 'books'] : []), ...(GOLDEN ? ['sun'] : [])]);
 // a restaurant is built from its photo: no library pieces
-addPieces(H, lifeLater, DINING ? [] : ELEMENTS.filter((e) => !SKIP.has(e)), { P, r: rng(seedOf(M.id) + 77), ink: INK, RIVER_Z, customs: CUSTOMS, indoor: INDOOR });
+addPieces(H, lifeLater, DINING || QUIET ? [] : ELEMENTS.filter((e) => !SKIP.has(e)), { P, r: rng(seedOf(M.id) + 77), ink: INK, RIVER_Z, customs: CUSTOMS, indoor: INDOOR });
 document.documentElement.dataset.elements = [...ELEMENTS, ...CUSTOMS.map((c) => `custom:${c.name}`)].join(' ');   // for checking which pieces a scene has
 
 H.start();
@@ -572,7 +666,8 @@ H.onStep((t, dt) => { life.update(dt, H.target); water.offset.x -= dt * FLOW; })
 
 // ------------------------------------------------------------------------------------------------- walking sideways
 const PAN = 24;
-let pan = SNAP ? -5 : -PAN * 0.6, goal = pan, shadowX = pan;
+let pan = SNAP ? (QUIET ? 0 : -5) : QUIET ? 0 : -PAN * 0.6,   // a quiet room opens on its table
+ goal = pan, shadowX = pan;
 const pitch = 0.46, dist = 50, look = { x: 0, y: 0, tx: 0, ty: 0 };
 addEventListener('pointermove', (e) => { if (reduced) return; look.tx = (e.clientX / innerWidth - 0.5) * 2; look.ty = (e.clientY / innerHeight - 0.5) * 2; });
 H.setCameraController((time, dt, { camera, target, lights, fitShadow, setFocus, shadowAt }) => {
@@ -726,7 +821,7 @@ tab.addEventListener('pointerup', () => { if (tabDrag) H.recordFlap?.({ size: 0.
 tab.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setEve(eve + (e.key === 'ArrowDown' ? 0.1 : -0.1)); } });
 
 if (CITY) setEve(0.72);
-else if (DINING) setEve(0);   // lights the candles (the lamps come on with the first blend)   // a city at night: evening light from the start, windows lit
+else if (DINING || (QUIET && NIGHT_IN)) setEve(0);   // lights the candles (the lamps come on with the first blend)   // a city at night: evening light from the start, windows lit
 const turn = el('span', { class: 'scene-turn' }, 'Turn your phone sideways for the full scene');
 if (!SNAP) {
   document.body.append(el('main', { class: 'scene-ui', 'aria-label': `${no}, ${place}` }, el('h1', { class: 'visually-hidden' }, `${no}, ${place}`), bar, hint, card, tab, turn));

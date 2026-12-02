@@ -396,7 +396,8 @@ function shapeCut(land, maskUrl, box) {
   void maskUrl;
   const L = land._L, [bx0, by0, bx1, by1, ar] = box, bw = bx1 - bx0, bh = by1 - by0;
   const x0 = Math.max(0, bx0 - bw * 0.3), x1 = Math.min(1, bx1 + bw * 0.3), y0 = Math.max(0, by0 - bh * 0.06), y1 = Math.min(1, by1 + bh * 0.6);
-  const hgt = 330, bgH = hgt / (y1 - y0), bgW = bgH * ar, w = (x1 - x0) * bgW;
+  let hgt = 330, bgH = hgt / (y1 - y0), bgW = bgH * ar, w = (x1 - x0) * bgW;
+  if (w > 470) { const k = 470 / w; hgt *= k; bgH *= k; bgW *= k; w = 470; }   // a wide, low table set: no wider than a stop's land
   // set further from the stop than the hills, clear of its postcard pin
   Object.assign(land.style, { left: `${L.left + L.width / 2 - w / 2 + (land._side || 1) * 70}px`, top: `${L.top + L.height - hgt + 40}px`, width: `${w}px`, height: `${hgt}px` });
   // a torn top that rises over the lamp in the middle and falls to the sides, torn sides, the bottom faded into the paper
