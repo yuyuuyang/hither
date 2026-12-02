@@ -94,12 +94,12 @@ export async function renderRing(root) {
     ring.style.setProperty('--spin', 0.25 - arc.from - 0.02);
     cards.forEach((c) => c.classList.toggle('dim', c._arc !== arc));
     main.classList.add('close'); rest(); panel.hidden = false; paint();
-    panel.querySelector('.ring-open')?.focus();
+    panel.querySelector('.ring-open')?.focus({ focusVisible: false });   // ready for Enter, without a ring drawn after a click
   }
   function paint() {
     const x = chosen.x, s = x.stops[step];
     panel.replaceChildren(
-      h('p', { class: 'ring-kicker' }, `${x.t.name} · ${when(x)}`),
+      h('p', { class: 'ring-kicker' }, h('span', {}, x.t.name), ' · ', h('span', {}, when(x))),
       h('h2', {}, s.place),
       h('span', { class: 'ring-panel-pic', style: `background-image:${s.url}` }),
       h('p', { class: 'ring-count' }, `No. ${String(step + 1).padStart(2, '0')} of ${String(x.stops.length).padStart(2, '0')}`),

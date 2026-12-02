@@ -1103,3 +1103,13 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
   .ring-page { padding-top: 3vh; }
 }
 @media (max-aspect-ratio: 3/4) { .ring-stage { --R: min(41vw, 400px, 36vh); } .ring-tilt { transform: rotateX(48deg); } }
+/* the close view's words: buttons on one line each; the trip and month may wrap only between them */
+.ring-acts { flex-wrap: wrap; row-gap: 4px; }
+.ring-acts .link { white-space: nowrap; }
+.ring-kicker { line-height: 1.5; }
+.ring-kicker span { white-space: nowrap; }
+@media (max-aspect-ratio: 1/1) {
+  .ring-panel { width: min(46vw, 440px); left: max(5vw, 28px); }
+  .ring-kicker { font-size: 12px; letter-spacing: .1em; }
+  .ring-acts { gap: 6px 20px; }
+}
