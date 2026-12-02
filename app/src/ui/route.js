@@ -96,7 +96,7 @@ export async function renderRoute(root, trip) {
       ? LAYERS[form].map(([outline, k, depth], n) => { const c = stopLand(stops[i], MW, seedOf(m.id) + 3 + n * 7, outline, k).clip; return h('span', { class: `land-layer layer-${depth}` }, h('span', { class: 'land-cut', style: `clip-path:${c};-webkit-clip-path:${c};${bg}` })); })
       : h('span', { class: 'land-cut', style: `clip-path:${L.clip};-webkit-clip-path:${L.clip};${bg}` });
     const el = h('span', { class: 'stop-land', 'data-form': form, 'aria-hidden': 'true', style: `left:${L.left}px;top:${L.top}px;width:${L.width}px;height:${L.height}px`, hidden: m.still ? null : true }, ...[].concat(inner));
-    el._L = L; el._side = stops[i][0] > MW / 2 ? -1 : 1; el._place = m.place;
+    el._L = L; el._side = stops[i][0] > MW / 2 ? -1 : 1; el._place = m.place; el._x = stops[i][0]; el._y = stops[i][1]; el._MW = MW;
     if (m.mask) cutAlong(el, blobUrl(m.mask.blob), m.mask.box, blobUrl(m.still));
     sheet.insertBefore(el, lines);
     return el;
@@ -396,21 +396,26 @@ function cutAlong(land, maskUrl, box, still) {
 // a misty row of rooftops behind, and in front the place's own outline (a flat roof with its cornice, its sign
 // standing out at the side), the room around its served table showing in the paper.
 function townCut(land, box, still) {
-  const L = land._L, W = 400, Hh = 270;
-  Object.assign(land.style, { left: `${L.left + L.width / 2 - W / 2 + (land._side || 1) * 130}px`, top: `${L.top + L.height - Hh + 34}px`, width: `${W}px`, height: `${Hh}px` });
+  const L = land._L, W = 520, Hh = 270;
+  // the stop's pin sits on a neighbour's roof (as it sits on the crest of the other stops' hills), the place itself on
+  // the open side away from the postcard; kept on the page
+  const side = land._side || 1, left = Math.max(8, Math.min((land._MW || 1e4) - W - 8, land._x - W * (side < 0 ? 0.795 : 0.205)));
+  Object.assign(land.style, { left: `${left}px`, top: `${land._y - Hh * 0.45 + 6}px`, width: `${W}px`, height: `${Hh}px` });
   land.dataset.town = '';
   const r = rng(Math.round(box[0] * 1e4) + 5), j = (v, a = 0.6) => (v + (r() - 0.5) * a).toFixed(1);
   const poly = (pts) => `polygon(${pts.map(([x, y]) => `${j(x)}% ${j(y)}%`).join(', ')})`;
   // the rooftops behind: a pitched roof, a stepped parapet, a low flat roof, a tall one, another pitched roof
-  const back = poly([[4, 100], [4, 58], [9, 58], [15, 47], [21, 58], [26, 58], [26, 49], [33, 49], [33, 43], [38, 43], [38, 49], [45, 49], [45, 38], [60, 38], [60, 50], [70, 50], [70, 44], [78, 44], [78, 53], [82, 53], [88, 43], [94, 53], [96, 53], [96, 100]]);
-  // the place in front: walls, a cornice that overhangs them, the sign as a narrow tab on the left
-  const front = poly([[30, 100], [30, 72], [26, 72], [26, 50], [30, 50], [30, 40], [27, 40], [27, 35], [73, 35], [73, 40], [70, 40], [70, 100]]);   // the sign: the tab on the left wall
+  const back = poly([[2, 100], [2, 60], [6, 60], [10, 51], [14, 60], [18, 60], [18, 50], [23, 50], [23, 45], [27, 45], [27, 50], [33, 50], [33, 42], [44, 42], [44, 50], [56, 50], [56, 40], [66, 40], [66, 49], [72, 49], [72, 44], [78, 44], [78, 52], [82, 52], [87, 43], [92, 52], [95, 52], [95, 58], [98, 58], [98, 100]]);
+  // a building either side of the place, nearer than the rooftops: a pitched roof on the left, a stepped parapet on the right
+  const mid = [poly([[12, 100], [12, 55], [10.5, 55], [20, 41], [29.5, 55], [28, 55], [28, 100]]), poly([[71, 100], [71, 50], [76, 50], [76, 45], [82, 45], [82, 50], [88, 50], [88, 100]])];
+  // the place in front: walls, a cornice that overhangs them, the sign as a narrow tab on the left wall
+  const front = poly([[36, 100], [36, 72], [33.5, 72], [33.5, 50], [36, 50], [36, 40], [34, 40], [34, 35], [66, 35], [66, 40], [64, 40], [64, 100]]);
   // the room picture: the served table near the bottom middle of the front piece
-  const [bx0, by0, bx1, by1, ar] = box, bgW = W * 1.05, bgH = bgW / ar;
+  const [bx0, by0, bx1, by1, ar] = box, bgW = 420, bgH = bgW / ar;
   const px = W * 0.5 - ((bx0 + bx1) / 2) * bgW, py = Hh * 0.74 - (by0 + (by1 - by0) * 0.75) * bgH;
   const piece = (clip, depth, pos) => h('span', { class: `land-layer layer-${depth}` }, h('span', { class: 'land-cut', style: `clip-path:${clip};-webkit-clip-path:${clip};background-image:url('${still}');${pos || ''}` }));
   const at = `background-size:${bgW.toFixed(0)}px ${bgH.toFixed(0)}px;background-position:${px.toFixed(0)}px ${py.toFixed(0)}px`;
-  land.replaceChildren(piece(back, 0), piece(front, 1, at));
+  land.replaceChildren(piece(back, 0), ...mid.map((c) => piece(c, 1)), piece(front, 2, at));
   land.hidden = false;
 }
 

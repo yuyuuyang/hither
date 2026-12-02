@@ -960,4 +960,6 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .stop-land[data-town] { filter: none; }
 .stop-land[data-town] .layer-0 .land-cut { filter: blur(2px) saturate(.6); }
 .stop-land[data-town] .layer-0 .land-cut::after { background: rgb(232 212 184 / .84); }
-.stop-land[data-town] .layer-1 .land-cut::after { background: linear-gradient(rgb(246 241 228 / .3), rgb(246 241 228 / .12) 50%, rgb(246 241 228 / .25)); }
+.stop-land[data-town] .layer-1 .land-cut { filter: blur(1px) saturate(.7); }
+.stop-land[data-town] .layer-1 .land-cut::after { background: rgb(226 196 160 / .5); }
+.stop-land[data-town] .layer-2 .land-cut::after { background: linear-gradient(rgb(246 241 228 / .3), rgb(246 241 228 / .12) 50%, rgb(246 241 228 / .25)); }
