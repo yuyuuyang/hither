@@ -1150,3 +1150,4 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 /* Start a trip on the ring page: the trips page's own button, on solid paper so the hills do not show through */
 .landing-enter.ring-start { background: #f4eee2; box-shadow: 0 10px 20px -12px rgb(30 24 18 / .45); }
 .landing-enter.ring-start:hover { background: #fbf7ef; }
+.landing-enter.ring-start { box-sizing: border-box; width: 172px; height: 56px; padding: 0; display: grid; place-items: center; font-size: 14px; letter-spacing: .14em; white-space: nowrap; }   /* the size the button had before */
