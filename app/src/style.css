@@ -933,7 +933,17 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .trip-open:hover .stack-card, .trip-open:focus-visible .stack-card { transform: rotate(calc((var(--k) - (var(--n) - 1) / 2) * 11deg)) translate(calc((var(--k) - (var(--n) - 1) / 2) * 14px), -4px); }
 .trip-name { font: 400 24px/1.1 var(--display); text-align: center; }
 .trip-name em { font-style: italic; color: #5f5040; font-size: .78em; display: block; }
-.trip-remove { font: italic 15px var(--serif); color: #8a2f2a !important; min-height: 40px; }
+.trip-stacks li { position: relative; }
+.trip-open { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+/* editing (press and hold): each stack wobbles a little and wears an × on its top corner */
+.trip-x { position: absolute; top: -2px; left: calc(50% - 82px); width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; z-index: 2; color: #fbf7ef; font: 300 22px/1 'Jost', sans-serif; }
+.trip-x::before { content: ""; position: absolute; inset: 9px; background: #3a2a1f; box-shadow: 0 2px 5px rgb(58 42 31 / .3); z-index: -1; }
+.trip-x:focus-visible { outline: 2px solid #26406e; outline-offset: 0; }
+.trip-x:not([hidden]) { animation: x-in .22s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes x-in { from { transform: scale(.4); opacity: 0; } }
+.editing .trip-open .stack { animation: wobble .34s ease-in-out infinite alternate; animation-delay: var(--wob, 0ms); }
+@keyframes wobble { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
+@media (prefers-reduced-motion: reduce) { .editing .trip-open .stack, .trip-x:not([hidden]) { animation: none; } }
 .start-actions { display: grid; gap: 6px; justify-items: center; }
 .trips-edit { font: italic 16px var(--serif); min-height: 44px; }
 .remove-what { margin: 0; font: italic 18px/1.45 var(--serif); color: #3a2a1f; }

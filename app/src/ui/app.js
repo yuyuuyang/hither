@@ -11,7 +11,7 @@
 //   #/trip/<id>/fragment/<fid>    change a Fragment's place or time
 import { makeTrip } from '../model/records.js';
 import * as db from '../store/db.js';
-import { h, setScreen, go, replaceWith, blobUrl, leaveScreen } from './dom.js';
+import { h, setScreen, go, replaceWith, blobUrl, leaveScreen, onLeave } from './dom.js';
 import { renderCaptureChooser, renderCapture, renderEditFragment } from './capture.js';
 import { renderEndpaper, renderPages } from './book.js';
 import { renderRoute } from './route.js';
@@ -101,7 +101,7 @@ async function renderHome(root) {
     ), 'Hither');
     return;
   }
-  setScreen(root, h('main', { class: 'start' },
+  const main = h('main', { class: 'start' },
     hills,
     h('div', { class: 'landing-title start-title' },
       h('span', { class: 'landing-label' }, 'Hither · your trips'),
@@ -112,21 +112,44 @@ async function renderHome(root) {
         const cards = a.pictures.length ? a.pictures : [null];
         const stack = h('span', { class: 'stack', 'aria-hidden': 'true' }, cards.map((pic, k) =>
           h('span', { class: 'stack-card', style: `--k:${k};--n:${cards.length};${pic ? `background-image:url('${blobUrl(pic)}')` : `background-image:${svgUrl(landscapeSVG(seedOf(t.id) + k, ['fresh', 'calm', 'warm'][k % 3]))}`}` })));
-        return h('li', {},
-          h('a', { class: 'trip-open', href: `#/trip/${encodeURIComponent(t.id)}`, onclick: () => { rememberTrip(t.id); replayLanding(t.id); },
-            'aria-label': `${t.name}, ${month}. ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}` },
+        return h('li', { style: `--wob:${(seedOf(t.id) % 7) * 40}ms` },
+          h('a', { class: 'trip-open', href: `#/trip/${encodeURIComponent(t.id)}`, onclick: (e) => {
+            if (editing()) { e.preventDefault(); if (!held) setEditing(false); held = false; return; }   // in edit mode a tap does not open
+            rememberTrip(t.id); replayLanding(t.id);
+          }, 'aria-label': `${t.name}, ${month}. ${a.moments} ${a.moments === 1 ? 'postcard' : 'postcards'}` },
             stack, h('span', { class: 'trip-name' }, t.name, h('em', {}, month))),
-          h('button', { type: 'button', class: 'link trip-remove', hidden: true, onclick: () => confirmRemove(root, t, a) }, `Remove ${t.name}`));
+          // the × on the stack's corner, shown while editing
+          h('button', { type: 'button', class: 'trip-x', hidden: true, 'aria-label': `Remove ${t.name}`, onclick: () => confirmRemove(root, t, a) }, '×'));
       })),
       h('div', { class: 'start-actions' },
         h('button', { type: 'button', class: 'landing-enter', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
-        h('button', { type: 'button', class: 'link trips-edit', 'aria-pressed': 'false', onclick: (e) => {
-          const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
-          e.currentTarget.setAttribute('aria-pressed', String(on)); e.currentTarget.textContent = on ? 'Done' : 'Edit';
-          root.querySelectorAll('.trip-remove').forEach((b) => { b.hidden = !on; });
-        } }, 'Edit')),
+        h('button', { type: 'button', class: 'link trips-edit', 'aria-pressed': 'false', onclick: () => setEditing(!editing()) }, 'Edit')),
     ),
-  ), 'Your trips');
+  );
+  setScreen(root, main, 'Your trips');
+
+  // Press and hold a trip (about half a second) to edit, as on a phone's home screen: every stack wobbles gently and
+  // shows an × to remove it. A tap on a stack or on the paper, Done, or Escape ends it. Edit does the same from the keys.
+  const editBtn = main.querySelector('.trips-edit');
+  let held = false, timer = 0, down = null;
+  function editing() { return main.classList.contains('editing'); }
+  function setEditing(on) {
+    main.classList.toggle('editing', on);
+    main.querySelectorAll('.trip-x').forEach((b) => { b.hidden = !on; });
+    editBtn.setAttribute('aria-pressed', String(on)); editBtn.textContent = on ? 'Done' : 'Edit';
+  }
+  main.addEventListener('pointerdown', (e) => {
+    const open = e.target.closest('.trip-open'); if (!open) return;
+    down = { x: e.clientX, y: e.clientY };
+    timer = setTimeout(() => { held = true; setEditing(true); navigator.vibrate?.(12); }, 520);
+  });
+  const cancel = () => { clearTimeout(timer); down = null; };
+  main.addEventListener('pointermove', (e) => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) cancel(); });
+  main.addEventListener('pointerup', cancel); main.addEventListener('pointercancel', cancel);
+  main.addEventListener('contextmenu', (e) => { if (e.target.closest('.trip-open')) e.preventDefault(); });   // no long-press menu on the link
+  main.addEventListener('click', (e) => { if (editing() && !e.target.closest('.trip-open, .trip-x, .trips-edit, #start-trip')) setEditing(false); });
+  const onKey = (e) => { if (e.key === 'Escape' && editing()) setEditing(false); };
+  addEventListener('keydown', onKey); onLeave(() => removeEventListener('keydown', onKey));
 }
 
 function renderNewTrip(root) {
@@ -270,7 +293,7 @@ function confirmRemove(root, trip, a, env = null) {
       h('p', { class: 'form-error', role: 'alert' }),
       h('div', { class: 'capture-actions' },
         h('button', { type: 'button', class: 'link', onclick: close }, 'Keep the trip'),
-        h('button', { type: 'button', class: 'pop pop-dark remove-confirm', 'data-shape': 'dogear', onclick: remove }, 'Remove')),
+        h('button', { type: 'button', class: 'pop pop-dark remove-confirm', 'data-shape': 'dogear', onclick: remove }, `Remove ${trip.name}`)),
     ));
   layer.addEventListener('click', (e) => { if (e.target === layer) close(); });
   addEventListener('keydown', onKey);
