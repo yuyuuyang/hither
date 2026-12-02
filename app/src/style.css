@@ -1122,3 +1122,7 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .ring-title-box > h2 { grid-area: 1 / 1; margin: 0; }
 .ring-pic-box { display: grid; }
 .ring-pic-box > .ring-panel-pic { grid-area: 1 / 1; }
+/* the close view can be dragged: the stack shows it */
+.ring-page.close { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ring-page.close.dragging { cursor: grabbing; }
+.ring-page.close .ring-panel { cursor: auto; }

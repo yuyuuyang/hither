@@ -141,9 +141,22 @@ export async function renderRing(root) {
     acc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
     if (Math.abs(acc) > 60) { goStep(acc > 0 ? 1 : -1); acc = 0; lockUntil = now + 480; }
   }, { passive: false });
-  let ty = null;   // a swipe on a touch screen does the same
-  main.addEventListener('touchstart', (e) => { if (chosen) ty = e.touches[0].clientY; }, { passive: true });
-  main.addEventListener('touchend', (e) => { if (!chosen || ty == null) return; const d = ty - e.changedTouches[0].clientY; ty = null; if (Math.abs(d) > 40) goStep(d > 0 ? 1 : -1); });
+  // dragging over the stack (mouse, pen or finger) steps the same way: every 70 px of drag is one stop, up or left
+  // for the next; the stack follows the hand while it moves
+  let drag = null, dragged = false;
+  main.addEventListener('pointerdown', (e) => {
+    if (!chosen || e.button > 0 || e.target.closest('.ring-panel, .ring-foot')) return;   // a drag may start on the stack's own cards
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; dragged = false;
+    main.setPointerCapture?.(e.pointerId); main.classList.add('dragging');
+  });
+  main.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = drag.x - e.clientX, dy = drag.y - e.clientY, d = Math.abs(dy) >= Math.abs(dx) ? dy : dx;
+    if (Math.abs(d) >= 70) { goStep(d > 0 ? 1 : -1); drag.x = e.clientX; drag.y = e.clientY; dragged = true; }
+  });
+  const endDrag = (e) => { if (!drag || e.pointerId !== drag.id) return; drag = null; main.classList.remove('dragging'); };
+  main.addEventListener('pointerup', endDrag); main.addEventListener('pointercancel', endDrag);
+  main.addEventListener('click', (e) => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);   // a drag is not a click
   const key = (e) => {
     if (!chosen) return;
     if (e.key === 'Escape') back();
