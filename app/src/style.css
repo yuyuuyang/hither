@@ -755,12 +755,16 @@ input[type='datetime-local'].field::-webkit-calendar-picker-indicator { opacity:
 .stop-land[data-form="indoors"] .land-cut::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(246 241 228 / .3), rgb(246 241 228 / .12) 50%, rgb(246 241 228 / .25)); }
 /* a misty plain: its ranges cut in layers, each its own piece of paper with a cream edge and a shadow; mist thickest
    at the back */
-.stop-land[data-form="layered"] { filter: none; }
-.land-layer { position: absolute; inset: 0; filter: drop-shadow(-1px -1.5px 0 rgb(255 250 240 / .9)) drop-shadow(3px 7px 6px rgb(58 42 31 / .22)); }
+.stop-land[data-form="layered"], .stop-land[data-form="layered-hills"] { filter: none; }
+.land-layer { position: absolute; inset: 0; filter: drop-shadow(-1px -1.5px 0 rgb(255 250 240 / .95)) drop-shadow(3px 8px 7px rgb(58 42 31 / .3)); }
 .land-layer .land-cut::after { content: ""; position: absolute; inset: 0; }
-.land-layer.layer-0 .land-cut::after { background: linear-gradient(rgb(246 241 228 / .78) 10%, rgb(246 241 228 / .5) 60%); }
-.land-layer.layer-1 .land-cut::after { background: linear-gradient(rgb(246 241 228 / .55) 25%, rgb(246 241 228 / .25) 70%); }
-.land-layer.layer-2 .land-cut::after { background: linear-gradient(rgb(246 241 228 / .15) 45%, rgb(246 241 228 / 0) 80%); }
+/* each sheet shows its own part of the picture (far land at the back, near ground in front) and its own mist */
+.land-layer.layer-0 .land-cut { background-position: center 18%; }
+.land-layer.layer-1 .land-cut { background-position: center 34%; }
+.land-layer.layer-2 .land-cut { background-position: center 58%; }
+.land-layer.layer-0 .land-cut::after { background: rgb(240 238 228 / .66); }
+.land-layer.layer-1 .land-cut::after { background: linear-gradient(rgb(240 238 228 / .4), rgb(240 238 228 / .18)); }
+.land-layer.layer-2 .land-cut::after { background: linear-gradient(rgb(246 241 228 / .08) 40%, rgb(246 241 228 / 0) 70%); }
 /* the scene picture already holds the pieces, so the small stickers stay off */
 .pin.has-still .piece-small:not(.reading) { display: none; }
 /* mountain shapes: a soft pale haze over their upper part, so the peaks read as misty (the look the student picked) */

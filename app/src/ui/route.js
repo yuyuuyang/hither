@@ -67,12 +67,12 @@ export async function renderRoute(root, trip) {
   const records = new Map((await db.listMoments(trip.id)).map((x) => [x.id, x]));
   // an out-of-date picture is still shown (the cut-out too) while its new one is made, so a stop never falls back to the drawn hills
   info.forEach((m) => {
-    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v13`;
+    m.key = `${m.moment.fragments.map((f) => f.id).join(',')}|read${readOf(m.moment).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${m.place}|v14`;
     const rec = records.get(m.id);
     m.sealed = !!rec?.sealedAt;                       // open while the person is still there (ADR-0007)
     m.reveal = m.sealed && rec.revealed === false;    // sealed, not yet shown becoming its postcard
     m.fresh = !!rec?.thumb && rec.thumbKey === m.key;
-    m.still = m.sealed && !m.reveal && /\|v(9|10|11|12|13)$/.test(rec?.thumbKey || '') ? rec.thumb : null;
+    m.still = m.sealed && !m.reveal && /\|v(9|10|11|12|13|14)$/.test(rec?.thumbKey || '') ? rec.thumb : null;
     m.mask = m.still && rec.thumbMask && rec.thumbBox ? { blob: rec.thumbMask, box: rec.thumbBox } : null;   // a room: its cut-out follows the served table   // pictures from before v9 may be black   // open and unrevealed cards show no picture yet
     m.open = !m.sealed || m.reveal;                   // drawn as the blank pencil card
     m.since = formatInZone(m.moment.start, m.moment.fragments[0].tzOffsetMinutes, { hour: 'numeric', minute: '2-digit' });
@@ -92,8 +92,8 @@ export async function renderRoute(root, trip) {
   const lands = info.map((m, i) => {
     const form = cutFor(m.moment), L = stopLand(stops[i], MW, seedOf(m.id) + 3, form);
     const bg = m.still ? `background-image:url('${blobUrl(m.still)}')` : '';
-    const inner = form === 'layered'
-      ? LAYERS.map(([outline, k, depth], n) => { const c = stopLand(stops[i], MW, seedOf(m.id) + 3 + n * 7, outline, k).clip; return h('span', { class: `land-layer layer-${depth}` }, h('span', { class: 'land-cut', style: `clip-path:${c};-webkit-clip-path:${c};${bg}` })); })
+    const inner = LAYERS[form]
+      ? LAYERS[form].map(([outline, k, depth], n) => { const c = stopLand(stops[i], MW, seedOf(m.id) + 3 + n * 7, outline, k).clip; return h('span', { class: `land-layer layer-${depth}` }, h('span', { class: 'land-cut', style: `clip-path:${c};-webkit-clip-path:${c};${bg}` })); })
       : h('span', { class: 'land-cut', style: `clip-path:${L.clip};-webkit-clip-path:${L.clip};${bg}` });
     const el = h('span', { class: 'stop-land', 'data-form': form, 'aria-hidden': 'true', style: `left:${L.left}px;top:${L.top}px;width:${L.width}px;height:${L.height}px`, hidden: m.still ? null : true }, ...[].concat(inner));
     el._L = L; el._side = stops[i][0] > MW / 2 ? -1 : 1;
@@ -378,20 +378,16 @@ function airLayer() {
 
 // The shape a stop's land is cut in on the route: its land form; a misty place with mountains is cut in layers of
 // ranges (misty peaks at the back, a middle range, low hills in front), each its own piece of paper
-const cutFor = (moment) => { const f0 = landformFor(moment), f = f0 === 'water' ? 'plain-mountains' : f0; return f === 'plain-mountains' && /\b(mist|misty|fog|foggy|haze|hazy)\b/i.test(`${momentName(moment)} ${moment.fragments.map((x) => x.text || '').join(' ')}`) ? 'layered' : f; };
-const LAYERS = [['mountains', 1, 0], ['mountains', 0.72, 1], ['hills', 0.42, 2]];   // outline, height, depth (0 = back)
+const cutFor = (moment) => { const f0 = landformFor(moment), f = f0 === 'water' ? 'plain-mountains' : f0; if (f === 'hills') return 'layered-hills'; return f === 'plain-mountains' && /\b(mist|misty|fog|foggy|haze|hazy)\b/i.test(`${momentName(moment)} ${moment.fragments.map((x) => x.text || '').join(' ')}`) ? 'layered' : f; };
+const LAYERS = {   // outline, height, depth (0 = back)
+  layered: [['mountains', 1, 0], ['mountains', 0.72, 1], ['hills', 0.42, 2]],
+  'layered-hills': [['hills', 1, 0], ['hills', 0.74, 1], ['hills', 0.48, 2]],   // soft rolling hills, one behind another
+};
 
-// A stop cut along what its scene sent with the picture: a room around its served table; rolling hills (open sky)
-// along the skyline of its own ridges and trees. Other land keeps its drawn outline.
+// A stop cut along what its scene sent with the picture: a room around its served table. Other land keeps its drawn
+// outline (rolling hills stay soft humps: a traced skyline was too flat for open sky, the student chose the humps).
 function cutAlong(land, maskUrl, box) {
   if (land.dataset.form === 'indoors') return shapeCut(land, maskUrl, box);
-  if (land.dataset.form !== 'hills') return;
-  // the skyline, faded into the paper at the bottom and at both ends
-  const url = `url('${maskUrl}')`, down = 'linear-gradient(#000 70%, transparent)', ends = 'linear-gradient(to right, transparent, #000 14%, #000 86%, transparent)';
-  const st = land.querySelector('.land-cut').style;
-  Object.assign(st, { clipPath: 'none', webkitClipPath: 'none', maskImage: `${url}, ${down}, ${ends}`, webkitMaskImage: `${url}, ${down}, ${ends}`,
-    maskSize: 'cover, 100% 100%, 100% 100%', webkitMaskSize: 'cover, 100% 100%, 100% 100%', maskPosition: 'center 34%, 0 0, 0 0', webkitMaskPosition: 'center 34%, 0 0, 0 0',
-    maskRepeat: 'no-repeat', webkitMaskRepeat: 'no-repeat', maskComposite: 'intersect', webkitMaskComposite: 'source-in' });
 }
 
 // A room's cut-out on the route: a large torn-paper piece of its picture around the served table set (the box the

@@ -600,7 +600,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v13`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v14`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
   // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
   // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
   // keeps its drawn hills).
@@ -633,12 +633,14 @@ if (SNAP) {
   const take = () => {
     if (!drawn()) { if (++tries < 12) return setTimeout(take, 700); return parent.postMessage({ hither: 'snapshot-failed', moment: M.id }, location.origin); }
     H.renderer.domElement.toBlob((blob) => {
-      const cut = OUTSIDE.length ? outsideMask(OUTSIDE, false) : SKYLINE.length ? outsideMask(SKYLINE, true) : null;
+      const cut = OUTSIDE.length ? outsideMask(OUTSIDE, false) : null;
       const send = (mask) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob, mask, box: cut?.box }, location.origin);
       if (cut) cut.canvas.toBlob(send, 'image/png'); else send(null);
     }, 'image/jpeg', 0.86);
   };
-  setTimeout(take, 2300);   // the pieces have risen by then
+  // the pieces rise row by row from the front (about 0.09 s a row, then the spring settles): wait until the last row,
+  // the far ridges and sky, has stood up, so the postcard never catches cut-outs still lying flat
+  setTimeout(take, 6500);
 }
 let folding = false;
 function foldBack() {
