@@ -11,8 +11,8 @@ import { svgUrl, landingHillsSVG, landscapeSVG, seedOf } from './paint.js';
 import { rememberTrip } from './app.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SLOTS = 64;   // cards around the whole ring
 const STILL = /\|v(9|10|11|12|13|14|15|16|17|18|19)$/;
-const GAP = 0.05;   // the gap between one trip's arc and the next (a share of the ring)
 
 export async function renderRing(root) {
   const trips = await db.listTrips();
@@ -33,31 +33,28 @@ export async function renderRing(root) {
 
   const when = (x) => x.first ? new Date(x.first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
   // each trip's share of the ring: by how many stops it has, never less than a sixth
-  // each trip's arc is as long as its pictures need; a gap of bare paper between trips; the gaps fall at the back and
-  // front of the ring, where cards are seen edge-on, so each trip's arc runs round a readable side
-  const gaps = info.length > 1 ? GAP * info.length : 0, total = info.reduce((s, x) => s + x.fill.length, 0) || 1;
-  let at = 0.75 + (info.length > 1 ? GAP / 2 : 0);
-  const arcs = info.map((x) => { const share = (1 - gaps) * x.fill.length / total; const a = { x, from: at, to: at + share }; at += share + (info.length > 1 ? GAP : 0); return a; });
-  if (info.length === 2) { const L0 = arcs[0].to - arcs[0].from, L1 = arcs[1].to - arcs[1].from; arcs[0].from = 0.75 + GAP / 2 + (0.5 - GAP - L0) / 2; arcs[0].to = arcs[0].from + L0; arcs[1].from = 0.25 + GAP / 2 + (0.5 - GAP - L1) / 2; arcs[1].to = arcs[1].from + L1; }   // two trips: one each side
-  // with two trips each takes a whole side; their pictures spread along it, so the oval stays whole without repeats
-  if (info.length === 2) { arcs[0].from = 0.75 + GAP; arcs[0].to = 1.25 - GAP; arcs[1].from = 0.25 + GAP; arcs[1].to = 0.75 - GAP; }
-  // pictures never further apart than a twentieth of the ring: a small trip is a tight group in the middle of its side
-  arcs.forEach((a) => { const n = a.x.fill.length, len = Math.min(a.to - a.from, n / 20), mid = (a.from + a.to) / 2; a.from = mid - len / 2; a.to = mid + len / 2; });
+  // one unbroken ring: every picture evenly spaced around it, the trips one after another in the order you went
+  const total = info.reduce((s, x) => s + x.fill.length, 0) || 1;
+  let at = 0.75;
+  const arcs = info.map((x) => { const share = x.fill.length / total; const a = { x, from: at, to: at + share }; at += share; return a; });
   // fewer pictures, larger cards (up to half as large again), so a small collection still makes a full ring
   const count = info.reduce((s, x) => s + x.fill.length, 0);
-  const grow = Math.min(1.5, Math.max(1, Math.sqrt(40 / Math.max(1, count)) * 0.85));
+  const grow = 1;   // the ring is filled by echoes, so cards keep their size
+  void count;
 
   const ring = h('div', { class: 'ring' });
   const cards = [];
   arcs.forEach((arc) => {
-    const n = arc.x.fill.length;
+    // a dense ring, as in the reference: a trip's own pictures first, then echoes of them to fill its part of the ring
+    const own = arc.x.fill.length, n = Math.max(own, Math.round((arc.to - arc.from) * SLOTS));
     for (let k = 0; k < n; k++) {
-      const u = arc.from + ((k + 0.5) / n) * (arc.to - arc.from), item = arc.x.fill[k];
+      const u = arc.from + ((k + 0.5) / n) * (arc.to - arc.from), item = arc.x.fill[k % own];
       // how squarely the card faces the viewer (edge-on at the back and front of the ring): faded, and not a target
       const face = Math.abs(Math.cos(u * Math.PI * 2)), vis = Math.min(1, Math.max(0.12, (face - 0.12) / 0.4));
       const c = h('button', { type: 'button', class: 'ring-card', tabindex: k < arc.x.stops.length ? '0' : '-1', 'aria-label': `${item.place}, ${arc.x.t.name}`, style: `--u:${u};--vis:${vis.toFixed(2)};background-image:${item.url}` });
       if (vis < 0.35) c.classList.add('edge');
-      c._arc = arc; c._item = item; c._k = k; c._u = u;
+      if (k >= own) { c.classList.add('echo'); c.tabIndex = -1; c.setAttribute('aria-hidden', 'true'); }
+      c._arc = arc; c._item = item; c._k = k % own; c._u = u;
       cards.push(c); ring.append(c);
     }
   });
