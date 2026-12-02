@@ -38,7 +38,7 @@ export function describeMoment(m, i) {
   const words = m.fragments.find((f) => f.type === 'reflection' || f.type === 'quote');
   return {
     id: m.id, i, moment: m, place: momentName(m), named: m.fragments.some((f) => (f.place?.name || '').trim()), tod, mood: moodOfMoment(m, tod),
-    day: formatInZone(m.start, tz, { day: 'numeric', month: 'short' }), photo, words,
+    day: formatInZone(m.start, tz, { day: 'numeric', month: 'short' }), photo, words, form: landformFor(m),
   };
 }
 

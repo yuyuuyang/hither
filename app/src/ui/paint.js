@@ -84,7 +84,7 @@ export function routeSVG(MW, MH, stops, stopsInfo, { title, subtitle }) {
   // soft field patches in the colours of the nearest Moment, like a printed map of the land
   for (let i = 0; i < 60; i++) {
     const y = r() * MH, near = stopsInfo[Math.min(stopsInfo.length - 1, Math.max(0, Math.round((y - 500) / Math.max(1, (stops[1]?.[1] ?? 1020) - stops[0][1]))))] || stopsInfo[0];
-    const P = PAL[near.mood] || PAL.calm, cx = r() * MW, rx = 70 + r() * 150, ry = 30 + r() * 70, n = 10;
+    const P = near.form === 'indoors' ? ROOM_PAPER : PAL[near.mood] || PAL.calm, cx = r() * MW, rx = 70 + r() * 150, ry = 30 + r() * 70, n = 10;
     let d = ''; for (let k = 0; k < n; k++) { const t = (k / n) * Math.PI * 2, rr = 0.8 + r() * 0.28; d += `${k ? 'L' : 'M'}${(cx + Math.cos(t) * rx * rr).toFixed(1)},${(y + Math.sin(t) * ry * rr).toFixed(1)} `; }
     out.push(`<path d="${d}Z" fill="${P.hills[r() < 0.7 ? 0 : 1]}" opacity="${(0.14 + r() * 0.16).toFixed(2)}"/>`);
   }
@@ -124,6 +124,9 @@ export function routeSVG(MW, MH, stops, stopsInfo, { title, subtitle }) {
   out.push(`<g transform="translate(${MW / 2 - 170},40)" filter="url(#cut${c0})"><rect width="340" height="110" fill="#fbf7ef"/><rect x="7" y="7" width="326" height="96" fill="none" stroke="#c9bba0"/><text x="170" y="58" text-anchor="middle" font-family='${TITLE_FONT}' font-size="36" fill="#3a2a1f">${esc(title)}</text><text x="170" y="86" text-anchor="middle" font-family='${TITLE_FONT}' font-style="italic" font-size="17" fill="#5f5040">${esc(subtitle)}</text></g>`);
   return `<svg class="route-base" xmlns="http://www.w3.org/2000/svg" width="${MW}" height="${MH}" viewBox="0 0 ${MW} ${MH}" aria-hidden="true">${out.join('')}</svg>`;
 }
+
+// the map's paper around a room (a restaurant at night): warm ochre and terracotta, like its lamplight and floor
+const ROOM_PAPER = { hills: ['#d9b48c', '#c8936c'] };
 
 /** Torn-paper hills for the foot of the landing, in one Moment's colours, lit like the scene. */
 export function landingHillsSVG(mood, seed = 7, { w = 1200, h = 360 } = {}) {
