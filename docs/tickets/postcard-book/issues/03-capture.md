@@ -1,6 +1,6 @@
 # 03 Capture
 
-Status: open
+Status: done (first build, commits ea601c5 and 02d792c)
 Blocked by: 02
 Requirements: R1, R2, R3, R4
 

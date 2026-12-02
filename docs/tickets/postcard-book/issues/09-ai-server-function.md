@@ -1,6 +1,6 @@
 # 09 AI server function
 
-Status: open
+Status: done (first build, commits ea601c5 and 02d792c)
 Blocked by: 01
 Requirements: R18, R24
 

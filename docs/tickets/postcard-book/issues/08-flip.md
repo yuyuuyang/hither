@@ -1,6 +1,6 @@
 # 08 Flip
 
-Status: open
+Status: replaced (2026-12-01): the postcard's back lies in the scene (spec R25)
 Blocked by: 06, 07
 Requirements: R25, R11 (zoom)
 

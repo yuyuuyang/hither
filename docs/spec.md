@@ -1,6 +1,6 @@
 # Spec: Hither v1
 
-**Status:** Define complete 2026-11-30; visual direction added from Develop the same day (a book of postcards, 3D card fronts). Terms in bold are defined in [GLOSSARY.md](../GLOSSARY.md). Accepted decisions are in [docs/decisions/](decisions/). Background is in [docs/research/](research/); design explorations and prototypes are in [docs/develop/](develop/).
+**Status:** Define complete 2026-11-30. Updated 2026-12-01 to match what was chosen and built in Develop: a painted route home, a moment sealed into its postcard when you leave (ADR-0007), each postcard opening as a 3D paper scene in the route's look, trips as mail arriving home. The ADR for the route and scenes (0006) is still a draft. Terms in bold are defined in [GLOSSARY.md](../GLOSSARY.md). Accepted decisions are in [docs/decisions/](decisions/). Background is in [docs/research/](research/); design explorations and prototypes are in [docs/develop/](develop/).
 
 ## Problem
 
@@ -29,16 +29,18 @@ Solo travellers capture what strikes them during a trip (photos, things people s
 
 ### Moments, map and route
 
-- **R5. Automatic grouping.** **Fragments** captured in roughly the same place within about an hour form one **Moment**, with no action by the person. The same place on another day is a separate **Moment**. The exact distance and time are working values to tune in testing.
+- **R5. Automatic grouping.** **Fragments** captured in roughly the same place within about an hour form one **Moment**, with no action by the person. The same place on another day is a separate **Moment**. The exact distance and time are working values to tune in testing. The capture sheet says where the fragment goes before keeping ("Joins No. 03, Fushimi Inari · Change"); one tap picks another recent **Moment** or starts a new one, and a chosen **Moment** is kept on later edits.
+- **R5a. Sealing ([ADR-0007](decisions/0007-a-moment-becomes-its-postcard-when-you-leave.md)).** A **Moment** is open while the person is at a place: an unstamped pencil card on the route that its pieces fly onto. It seals when they move on (a fragment saved elsewhere, an hour after the last capture, or "Seal it now"); sealing develops its postcard on the route (painted picture, stamp, postmark, "Your postcard from … is ready").
+- **R5b. Naming places.** Places are named by the person only: an unnamed **Moment** is called by its time of day ("An evening stop") and offers "Name this place"; coordinates are never shown, and the location is never sent to look up a name.
 - **R6. Map.** Each **Moment** is a point on a map of the trip.
 - **R7. Route.** **Moments** are linked in the order they happened, forming the trip's **Route**.
 
-### Keepsakes: a book of postcards
+### Keepsakes: the route and its postcards
 
-- **R8. One postcard per moment.** Each **Moment**'s **Keepsake** is a postcard. At rest it lies on a table as a postcard: square corners (never rounded), a paper edge and a shadow. Landscape (3:2) by default; portrait (2:3) is a setting.
-- **R9. The front.** A framed picture: a cream margin, a thin printed line, and pencil writing in the bottom margin (place on the left; date and time of day on the right). Inside the frame is a 3D pop-up scene made only from the **Moment**'s **Fragments**: images become printed cards (cut as a scene, or shaped like the object), quotes become paper slips with the speaker's initials, **Sense notes** become tags, sounds become leaves whose veins follow the recording's loudness, and reflections are printed on the floor. The floor's colour, pattern and light come from the AI reading (R18), with on-device fallback settings first (R19). Every standing piece is one connected cut-out.
-- **R10. Going in.** Tapping the picture grows the window to fill the screen and the pieces pop up on hinges. Tapping again folds them flat, nearest first, and the view steps back out to the card.
-- **R11. The back.** A classic divided back. Left, under "This space for writing messages": the trip's own words, then the **Replies** (the latest in full, earlier ones folded and dated), then the two Carry forward choices, "Take one thing into this week" and "Just remembering is enough", as equals. Right, under "Post card" and "This space for address only": a perforated stamp with the postmark struck across it, and the address "To: me, now" with the date and time the card is being read, updated every time it is turned over. In landscape, tapping the message side zooms it in to read and write.
+- **R8. One postcard per moment, on a route.** Each **Moment**'s **Keepsake** is a postcard pinned to its stop on the trip's painted winding route (the trip's home). Its picture is a still of its own 3D scene, and the land around its stop is cut from that still in the shape of its place. Scrolling travels the route stop to stop. Square corners everywhere.
+- **R9. The scene.** Opening a postcard ("Open memory") unfolds it into a 3D pop-up paper scene in the route's look (light paper, the Moment's own palette), walked through sideways. It is made only from the **Moment**'s **Fragments**: images become printed cards (cut as a scene, or shaped like the object), quotes become paper slips with the speaker's initials, **Sense notes** become tags, sounds become leaves whose veins follow the recording's loudness, and reflections are printed on the floor. The kind of land (mountains, hills, plain, water, beach, town, city at night, indoors), the colours, paper pieces for things the fragments name, and the felt-piano music (key and tempo from warmth and energy) come from the AI reading (R18), with on-device fallback settings first (R19). The scene moves gently by mood (a river, birds, drifting air, fireflies at evening; pull for evening). Every standing piece is one connected cut-out.
+- **R10. Going in.** Opening grows the postcard to fill the screen and the pieces pop up on hinges; "Fold it back" folds them flat and returns to the route.
+- **R11. The postcard in the scene.** The Moment's postcard lies in the scene, with a classic divided back (tap to read it closer). Left, under "This space for writing messages": the trip's own words, then the **Replies** (the latest in full, earlier ones folded and dated), then the two Carry forward choices, "Take one thing into this week" and "Just remembering is enough", as equals. Right, under "Post card" and "This space for address only": a perforated stamp with the postmark struck across it, and the address "To: me, now" with the date and time the card is being read, updated every time it is turned over. In landscape, tapping the message side zooms it in to read and write.
 
 ### Platform and privacy ([ADR-0003](decisions/0003-mobile-web-app-on-device-only.md))
 
@@ -48,7 +50,7 @@ Solo travellers capture what strikes them during a trip (photos, things people s
 
 ### Trips
 
-- **R15. Several trips per phone.** The app has a list of **Trips** and a step to start a new one. Each **Fragment** belongs to one **Trip**.
+- **R15. Several trips per phone.** The app opens on the last **Trip**. "Trips" shows them as mail arriving home: an opened envelope per trip in a letter rack, its postcards peeking out, stamped and postmarked; tapping one plays its landing, then its route. "Turn over" lets a trip be renamed or removed from this phone (confirmed; it cannot be undone). A new trip is named on the capture sheet ("Where are you going?"). Each **Fragment** belongs to one **Trip**. (A shelf of journals is built as an alternative to compare.)
 - **R16. Demo trip.** A **Trip** built from the student's own Japan trip (8–15 **Fragments** across 4–6 places and days), added through the app itself (R3, R4), so testers can try looking back at a trip with many **Moments**.
 - **R17. Testing on one phone.** All testing happens on the student's phone: each tester starts their own **Trip** to capture, and looks back at the demo trip.
 
@@ -64,12 +66,12 @@ Solo travellers capture what strikes them during a trip (photos, things people s
 
 ### Looking back
 
-- **R25. Flip.** Turning a card over is one orchestrated motion: if the person is inside the picture, the pieces fold flat (nearest first) and the view steps back out to the card first; then the card turns over. Turning back plays the reverse.
-- **R26. The book.** Each **Trip** is a book, its **Trip keepsake**. Inside the cover, a map endpaper shows the trip's real shape (drawn from the **Moments**' positions, no map service, so it works without a connection), the **Route** as a dashed line, and a numbered contents list; tapping a place opens its card, and a place visited more than once shows a small stack of cards. Pages are the postcards in **Route** order. The closed cover takes the trip's colours.
+- **R25. Flip.** Replaced: the postcard's back lies in the scene (R11); there is no separate card to turn over.
+- **R26. The trip's home.** Replaced by the route (R8): each **Trip** opens with a landing (its photos drift and settle into the route), then its route. The book below is no longer built: Inside the cover, a map endpaper shows the trip's real shape (drawn from the **Moments**' positions, no map service, so it works without a connection), the **Route** as a dashed line, and a numbered contents list; tapping a place opens its card, and a place visited more than once shows a small stack of cards. Pages are the postcards in **Route** order. The closed cover takes the trip's colours.
 - **R27. Replies.** A **Reply** is text only, attached to the **Moment** by default or to one **Fragment** when that is what set it off. It is written on the card's back, dated, and never sent to the AI.
 - **R28. Fix and curate, never rewrite.** After the trip the person can move a **Fragment** to another **Moment**, correct its place or time, delete it, choose a **Moment**'s main item, and hide a **Fragment** from the book. Words and renderings made on the trip are never edited; anything new is a **Reply**.
-- **R29. Save as image.** A button saves a card's front (a still of the pop-up) and its back as images. By default the saved back shows only the printing, stamp, postmark and address lines; two switches, both off, add "Include my words from the trip" and "Include my Reply".
-- **R30. 3D build limits.** The 3D library and the papercraft kit ship with the app (not from a CDN), so cards open without a connection. Only one card's scene is built at a time, when it is opened. A phone without WebGL, or with reduced motion turned on, gets the flat 2D card. All words also appear as real text on the back, since text printed into 3D can blur and is not read by screen readers.
+- **R29. Save as image (later).** A button saves a card's front (a still of the pop-up) and its back as images. By default the saved back shows only the printing, stamp, postmark and address lines; two switches, both off, add "Include my words from the trip" and "Include my Reply".
+- **R30. 3D build limits.** The 3D library and the papercraft kit ship with the app (not from a CDN), so scenes open without a connection. Only one scene is built at a time, when it is opened, in its own frame that is removed when it closes. A phone without WebGL, or with reduced motion turned on, gets the flat 2D card. All words also appear as real text on the back, since text printed into 3D can blur and is not read by screen readers.
 
 ## Build
 

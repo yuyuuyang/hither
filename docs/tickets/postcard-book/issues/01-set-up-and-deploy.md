@@ -1,6 +1,6 @@
 # 01 Set up and deploy
 
-Status: open
+Status: done (first build, commits ea601c5 and 02d792c)
 Blocked by: none
 Requirements: Build section, R12, R30
 

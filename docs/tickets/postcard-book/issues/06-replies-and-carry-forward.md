@@ -1,6 +1,6 @@
 # 06 Replies and Carry forward
 
-Status: open
+Status: partly done in 17 (Write back saves a Reply on the scene's postcard); Carry forward choices not built
 Blocked by: 05
 Requirements: R11, R27, R28 (the "never rewrite" part)
 

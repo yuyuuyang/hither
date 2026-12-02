@@ -1,6 +1,6 @@
 # 04b Design pass: paper, not admin
 
-Status: open
+Status: done (commit 8c9babc), then restyled on light paper by 13-18
 Blocked by: 03 (review fixes), 04
 Requirements: R8 (the look), R12; worked before 05 so the postcard, Replies and flip reuse these styles
 

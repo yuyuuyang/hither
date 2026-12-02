@@ -1,6 +1,6 @@
 # 05 The postcard at rest
 
-Status: open
+Status: replaced (2026-12-01) by 13 and 17: postcards pinned on the route, the postcard lying in the 3D scene
 Blocked by: 04
 Requirements: R8, R9 (frame and caption only), R11 (layout only), R30 (2D fallback)
 

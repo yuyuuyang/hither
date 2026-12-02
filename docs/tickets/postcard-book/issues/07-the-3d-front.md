@@ -1,6 +1,6 @@
 # 07 The 3D front
 
-Status: open
+Status: replaced (2026-12-01) by 17: the 3D scene in the route's look
 Blocked by: 05
 Requirements: R9, R10, R30
 

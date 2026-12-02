@@ -1,6 +1,6 @@
 # 12 Save as image
 
-Status: open
+Status: later (spec R29)
 Blocked by: 08
 Requirements: R29
 

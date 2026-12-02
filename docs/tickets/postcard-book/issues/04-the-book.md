@@ -1,6 +1,6 @@
 # 04 The book
 
-Status: open
+Status: built 2026-11-30, then replaced (2026-12-01) by 13: the route is the trip's home
 Blocked by: 03
 Requirements: R6, R7, R26
 
