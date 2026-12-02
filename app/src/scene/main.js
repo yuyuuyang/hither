@@ -80,7 +80,15 @@ const wallPhoto = photos.find((x) => x.img && x.f.imageKind !== 'object');
 const DINING = form === 'indoors' && (/\b(dinner|lunch|breakfast|brunch|meal|steak|menu|dish|plate|restaurant|caf[eé]|bistro|diner|food|ate|eat|tasted?|waiter|served)\b/i.test(`${place} ${M.fragments.map((f) => f.text || '').join(' ')}`) || photos.some((x) => x.f.imageKind === 'object'));
 const TABLES = [[-20, -6.5], [0, -6.5], [20, -6.5]];   // x, z of each dining table; the dish goes on the middle one
 // the dish served on the middle table: its photo cut along the AI's outline, standing on the tabletop
-const dishPhoto = DINING ? photos.find((x) => x.img && x.f.imageKind === 'object' && Array.isArray(x.f.aiResult?.outline) && x.f.aiResult.outline.length >= 8) : null;
+// without the AI's trace yet (offline, or not read), a dish is cut as an oval around the middle of its photo: plates are round
+const OVAL = Array.from({ length: 28 }, (_, i) => [0.5 + 0.44 * Math.cos(i / 28 * Math.PI * 2), 0.56 + 0.3 * Math.sin(i / 28 * Math.PI * 2)]);
+const dishPhoto = (() => {
+  if (!DINING) return null;
+  const x = photos.find((p) => p.img && p.f.imageKind === 'object');
+  if (!x) return null;
+  const traced = Array.isArray(x.f.aiResult?.outline) && x.f.aiResult.outline.length >= 8;
+  return { ...x, f: { ...x.f, aiResult: { ...(x.f.aiResult || {}), outline: traced ? x.f.aiResult.outline : OVAL } }, orig: x.f };
+})();
 document.title = `${place} - Hither`;
 
 // ------------------------------------------------------------------------------------------------- the world
@@ -308,7 +316,7 @@ const photoPaint = (img) => (Pc) => {
 };
 for (const { f, img } of photos) {
   if (INDOOR && wallPhoto && f === wallPhoto.f) continue;   // it hangs on the wall
-  if (dishPhoto && f === dishPhoto.f) continue;              // it is served on the middle table
+  if (dishPhoto && f === dishPhoto.orig) continue;           // it is served on the middle table
   // an object (a dish, a ticket, a cup) is cut out of its photo along the outline the AI traced: a paper cut-out
   const outline = f.aiResult?.outline;
   if (img && f.imageKind === 'object' && Array.isArray(outline) && outline.length >= 8) {
