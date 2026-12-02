@@ -990,3 +990,13 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .trip-name-edit em { font-size: 14px; color: #5f5040; }
 .renamed .trip-name-input { animation: saved .9s ease-out; }
 @keyframes saved { 0% { background: #e9dfc4; } 100% { background: rgb(251 247 239 / .6); } }
+/* the trips' stacks: their own size on a phone, about one and a half times on a laptop, so the postcards can be seen */
+.start { --stack: clamp(132px, 14vw, 200px); }
+.stack { width: var(--stack); }
+.start { --gx: clamp(18px, 4vw, 64px); }
+.trip-stacks { width: min(92vw, calc(var(--stack) * 2 + 260px)); gap: 36px var(--gx); }
+.trip-stacks li { flex: 0 1 calc(50% - var(--gx) / 2); max-width: calc(var(--stack) + 110px); }   /* two to a row, with the gap counted */
+.trip-name { font-size: clamp(24px, 2.1vw, 30px); }
+.trip-x { left: calc(50% - var(--stack) / 2 - 16px); }
+.trip-name-input { width: min(calc(var(--stack) + 58px), 56vw); font-size: clamp(22px, 2vw, 28px); }
+.trip-pencil { right: calc(50% - min(calc(var(--stack) + 58px), 56vw) / 2 + 4px); }
