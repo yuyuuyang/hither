@@ -41,9 +41,10 @@ async function route(root) {
   const hash = location.hash.replace(/^#/, '') || '/';
   if (!(await db.storageWorks())) return renderStorageProblem(root);
   if (hash === '/new') return renderNewTrip(root);
-  if (hash === '/trips') return renderHome(root);
+  // the trips page is the ring (the student's choice, 2026-12-02); with no trips yet, the first screen
+  if (hash === '/trips' || hash === '/ring') return (await db.listTrips()).length ? renderRing(root) : renderHome(root);
+  if (hash === '/stacks') return renderHome(root);   // the earlier trips page (stacks of postcards), kept
   if (hash === '/shelf') return renderShelf(root);   // a test of another trips page
-  if (hash === '/ring') return renderRing(root);     // and another
   const m = hash.match(/^\/trip\/([^/]+)(?:\/(capture|fragment|map|page)(?:\/([^/]+))?)?$/);
   if (m) {
     const id = safeDecode(m[1]);
@@ -77,7 +78,7 @@ const lastTrip = () => { try { return localStorage.getItem(LAST); } catch { retu
 async function renderHome(root) {
   const trips = await db.listTrips();
   // straight to the last trip, unless the person asked for the list (#/trips)
-  if (!location.hash.startsWith('#/trips')) {
+  if (!/^#\/(trips|stacks|ring)/.test(location.hash)) {
     const last = trips.find((t) => t.id === lastTrip()) || trips[0];
     if (last) return replaceWith(`/trip/${encodeURIComponent(last.id)}`);
   }
@@ -298,7 +299,7 @@ function formatDate(iso) {
 function replayLanding(tripId) { try { sessionStorage.removeItem(`hither-landed-${tripId}`); } catch { /* private mode */ } }
 
 /** Removing a trip: everything is only on this phone, so it is said plainly and asked once. */
-function confirmRemove(root, trip, a, env = null) {
+export function confirmRemove(root, trip, a, env = null, after = null) {
   const veil = h('div', { class: 'capture-veil on' });
   const close = () => { veil.remove(); layer.remove(); removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -308,7 +309,7 @@ function confirmRemove(root, trip, a, env = null) {
       await db.deleteTripAndContents(trip.id);
       try { if (localStorage.getItem(LAST) === trip.id) localStorage.removeItem(LAST); } catch { /* private mode */ }
       close();
-      const done = () => { const status = document.getElementById('rack-status'); renderHome(root).then(() => { const st = document.getElementById('rack-status'); if (st) st.textContent = `${trip.name} was removed from this phone.`; }); void status; };
+      const done = after || (() => { const status = document.getElementById('rack-status'); renderHome(root).then(() => { const st = document.getElementById('rack-status'); if (st) st.textContent = `${trip.name} was removed from this phone.`; }); void status; });
       if (env && !matchMedia('(prefers-reduced-motion: reduce)').matches) env.animate([{ translate: '0 0', opacity: 1 }, { translate: '0 -30px', opacity: 0 }], { duration: 400, easing: 'ease-in', fill: 'forwards' }).onfinish = done;
       else done();
     } catch (err) { console.error(err); e.currentTarget.disabled = false; layer.querySelector('.form-error').textContent = messageFor(err, 'removed'); }

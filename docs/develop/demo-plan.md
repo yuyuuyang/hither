@@ -31,7 +31,7 @@ About 5 minutes, run from the laptop (updated 2026-12-02). The story: a trip you
 6. **Seal it.** Click the new pencil card, then Seal it now. Wait for "Your postcard from … is ready" (about 20 to 30 seconds: the AI reads, the scene is built, its picture is taken once every piece has stood up). *Say what changed:* indoors instead of savannah, its own colours, its own pieces, its own music.
 7. **Open it** and let the room play for a few seconds. End there.
 
-Optional, if asked about managing trips: on the Trips page, press and hold a stack to show the × on each trip; tap the paper to leave. Do not remove Savannah.
+Optional, if asked about managing trips: on the Trips page (the ring of postcards), choose a trip, then Rename or Remove trip under its buttons. Do not remove Savannah. The earlier trips page (stacks, press and hold to edit) is kept at `#/stacks`.
 
 ## If something goes wrong
 

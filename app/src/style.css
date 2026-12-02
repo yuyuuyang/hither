@@ -1153,3 +1153,8 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .landing-enter.ring-start { box-sizing: border-box; width: 172px; height: 56px; padding: 0; display: grid; place-items: center; font-size: 14px; letter-spacing: .14em; white-space: nowrap; }   /* the size the button had before */
 /* a tall window: the ring sits in the middle of the paper above the hills, not low with empty paper over it */
 @media (max-aspect-ratio: 1/1) { .ring-page { align-content: start; } .ring-stage { height: min(78vh, calc(100vh - 34vh)); margin-top: 4vh; } }
+/* the trips page's quiet trip actions, under its buttons */
+.ring-manage { display: flex; gap: 10px; align-items: center; margin-top: 6px; color: #8a7c6a; }
+.ring-manage .link { font: italic 15px var(--serif); color: #5f5040; min-height: 36px; }
+.ring-rename { font: 13px var(--serif); letter-spacing: .12em; text-transform: uppercase; color: #2b211a; border: 0; border-bottom: 1.5px dashed #9f9078; background: rgb(251 247 239 / .7); padding: 2px 4px; width: min(260px, 60vw); }
+.ring-rename:focus { outline: none; border-bottom: 1.5px solid #3a2a1f; background: #fbf7ef; }

@@ -8,7 +8,7 @@ import { momentsFromFragments } from '../model/moments.js';
 import { momentName } from '../model/book.js';
 import { h, setScreen, go, blobUrl, onLeave } from './dom.js';
 import { svgUrl, landingHillsSVG, landscapeSVG, seedOf } from './paint.js';
-import { rememberTrip } from './app.js';
+import { rememberTrip, confirmRemove } from './app.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SLOTS = 64;   // cards around the whole ring
@@ -28,10 +28,12 @@ export async function renderRing(root) {
     const used = new Set(moments.map((m) => { const r = records.get(m.id); return r?.thumb && STILL.test(r.thumbKey || '') ? null : m.fragments.find((f) => f.type === 'image' && f.file)?.id; }).filter(Boolean));
     const photos = fragments.filter((f) => f.type === 'image' && f.file && !used.has(f.id)).map((f) => { const i = moments.findIndex((m) => m.fragments.includes(f)); return { place: momentName(moments[i] || { fragments: [f] }), url: `url('${blobUrl(f.file)}')`, stop: Math.max(0, i) }; });
     // each picture once (no repeats): the postcards, then the photos taken there
-    return { t, first: times.length ? Math.min(...times) : null, last: times.length ? Math.max(...times) : null, stops, fill: [...stops, ...photos] };
-  }))).filter((x) => x.stops.length).sort((a, b) => (a.first ?? 0) - (b.first ?? 0));   // around the ring in the order you went
+    const count = stops.length, about = { moments: moments.length, fragments: fragments.length };
+    if (!stops.length) stops.push({ place: 'No postcards yet', url: svgUrl(landscapeSVG(seedOf(t.id), 'fresh')), stop: 0, blank: true });   // a trip not started: one plain card
+    return { t, count, about, first: times.length ? Math.min(...times) : null, last: times.length ? Math.max(...times) : null, stops, fill: [...stops, ...photos] };
+  }))).sort((a, b) => (a.first ?? Infinity) - (b.first ?? Infinity) || String(a.t.createdAt).localeCompare(String(b.t.createdAt)));   // around the ring in the order you went; new trips last
 
-  const when = (x) => x.first ? new Date(x.first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
+  const when = (x) => x.first ? new Date(x.first).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'not started yet';
   // each trip's share of the ring: by how many stops it has, never less than a sixth
   // one unbroken ring: every picture evenly spaced around it, the trips one after another in the order you went
   const total = info.reduce((s, x) => s + x.fill.length, 0) || 1;
@@ -60,7 +62,7 @@ export async function renderRing(root) {
   });
   const labels = arcs.map((a) => {
     const u = (a.from + a.to) / 2, ang = u * Math.PI * 2;
-    return h('button', { type: 'button', class: 'ring-label', style: `--lx:${Math.cos(ang)};--ly:${Math.sin(ang)}`, onclick: () => choose(a) }, a.x.t.name, h('sup', {}, String(a.x.stops.length).padStart(2, '0')));
+    return h('button', { type: 'button', class: 'ring-label', style: `--lx:${Math.cos(ang)};--ly:${Math.sin(ang)}`, onclick: () => choose(a) }, a.x.t.name, h('sup', {}, String(a.x.count).padStart(2, '0')));
   });
   const leaders = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); leaders.setAttribute('class', 'ring-leaders'); leaders.setAttribute('aria-hidden', 'true');
   labels.forEach((lab) => { const l = document.createElementNS('http://www.w3.org/2000/svg', 'line'); leaders.append(l); lab._line = l; });
@@ -146,7 +148,11 @@ export async function renderRing(root) {
       h('p', { class: 'ring-count' }),
       h('div', { class: 'ring-acts' },
         h('button', { type: 'button', class: 'ring-btn ring-open', onclick: () => enter(x) }, 'Open trip'),
-        h('button', { type: 'button', class: 'link', onclick: back }, 'Back to all trips')));
+        h('button', { type: 'button', class: 'link', onclick: back }, 'Back to all trips')),
+      h('div', { class: 'ring-manage' },
+        h('button', { type: 'button', class: 'link', onclick: () => rename(arc) }, 'Rename'),
+        h('span', { 'aria-hidden': 'true' }, '·'),
+        h('button', { type: 'button', class: 'link', onclick: () => confirmRemove(root, x.t, x.about, null, () => dispatchEvent(new HashChangeEvent('hashchange'))) }, 'Remove trip')));
     if (!reduced()) panel.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'ease-out' });
     show_(0);
     panel.querySelector('.ring-open')?.focus({ focusVisible: false });   // ready for Enter, without a ring drawn after a click
@@ -166,6 +172,23 @@ export async function renderRing(root) {
     };
     swap(panel.querySelector('.ring-title-box'), h('h2', {}, s.place), 40);
     swap(panel.querySelector('.ring-pic-box'), h('span', { class: 'ring-panel-pic', style: `background-image:${s.url}` }), 120);
+  }
+  // rename: the trip's name in the panel becomes a field in place (dashed underline, as on the stacks page)
+  function rename(arc) {
+    const kick = panel.querySelector('.ring-kicker span'); if (!kick || panel.querySelector('.ring-rename')) return;
+    const t = arc.x.t, input = h('input', { type: 'text', class: 'ring-rename', value: t.name, maxlength: '80', autocomplete: 'off', 'aria-label': `New name for ${t.name}` });
+    let finished = false;
+    const done = async (save) => {
+      if (finished) return; finished = true;   // Enter, then the field losing focus: saved once
+      const v = input.value.trim();
+      if (save && v && v !== t.name) { try { await db.putTrip({ ...((await db.getTrip(t.id)) || t), name: v }); t.name = v; } catch (x) { console.error(x); } }
+      kick.textContent = t.name; input.replaceWith(kick);
+      const lab = labels[arcs.indexOf(arc)]; if (lab) { lab.firstChild.textContent = t.name; }
+      cards.filter((c) => c._arc === arc).forEach((c) => c.setAttribute('aria-label', `${c._item.place}, ${t.name}`));
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(true); } if (e.key === 'Escape') { e.stopPropagation(); done(false); } });
+    input.addEventListener('blur', () => { if (input.isConnected) done(true); });
+    kick.replaceWith(input); input.focus(); input.select();
   }
   const goStep = (d) => { if (!chosen) return; const next = Math.min(chosen.x.stops.length - 1, Math.max(0, step + d)); if (next === step) return; step = next; show_(d); };
   function back() { chosen = null; main.classList.remove('close'); cards.forEach((c) => c.classList.remove('dim')); panel.hidden = true; paused = false; rest(); }
@@ -200,7 +223,7 @@ export async function renderRing(root) {
   main.addEventListener('pointerup', endDrag); main.addEventListener('pointercancel', endDrag);
   main.addEventListener('click', (e) => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);   // a drag is not a click
   const key = (e) => {
-    if (!chosen) return;
+    if (!chosen || e.target.closest?.('input')) return;
     if (e.key === 'Escape') back();
     if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); goStep(1); }
     if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); goStep(-1); }
