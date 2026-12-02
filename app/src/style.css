@@ -956,3 +956,8 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .home-hills { height: min(34vh, 30vw); }
 .trip-stacks { display: flex; flex-wrap: wrap; justify-content: center; }
 .trip-stacks li { flex: 0 1 calc(50% - 9px); max-width: 240px; }
+/* a restaurant's street: its pieces cut like the layered land, the rooftops behind in mist, the place in a light haze */
+.stop-land[data-town] { filter: none; }
+.stop-land[data-town] .layer-0 .land-cut { filter: blur(2px) saturate(.6); }
+.stop-land[data-town] .layer-0 .land-cut::after { background: rgb(232 212 184 / .84); }
+.stop-land[data-town] .layer-1 .land-cut::after { background: linear-gradient(rgb(246 241 228 / .3), rgb(246 241 228 / .12) 50%, rgb(246 241 228 / .25)); }
