@@ -1000,3 +1000,61 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .trip-x { left: calc(50% - var(--stack) / 2 - 16px); }
 .trip-name-input { width: min(calc(var(--stack) + 58px), 56vw); font-size: clamp(22px, 2vw, 28px); }
 .trip-pencil { right: calc(50% - min(calc(var(--stack) + 58px), 56vw) / 2 + 4px); }
+
+/* ---- a test trips page (#/shelf): stacks of postcards on paper ledges; one comes forward ---- */
+.shelf-page { min-height: 100vh; display: grid; align-content: center; justify-items: center; padding: 6vh 0 26vh; }
+.shelf-page > *:not(.home-hills) { transition: filter .5s ease, opacity .5s ease; }
+.shelf-page.hazed > *:not(.home-hills) { filter: blur(5px) saturate(.85); opacity: .7; }
+.shelf-label { margin: 0 0 5vh; }
+.shelves { display: grid; gap: 7vh; width: min(92vw, 1100px); }
+.shelf-row { position: relative; }
+.shelf-items { display: flex; justify-content: center; align-items: flex-end; gap: clamp(18px, 4vw, 56px); padding: 0 4%; position: relative; z-index: 1; }
+/* the ledge: a strip of cream card with a lit top edge, its front face and a soft shadow on the wall */
+.shelf-ledge { height: 16px; margin-top: -4px; background: linear-gradient(#fbf7ef 0 5px, #e8dcc4 5px); box-shadow: 0 1px 0 rgb(255 250 240 / .9) inset, 0 18px 22px -14px rgb(52 48 42 / .45), 0 2px 1px rgb(52 48 42 / .15); clip-path: polygon(0 0, 100% 0, 99% 100%, 1% 100%); }
+.shelf-stack { position: relative; width: clamp(140px, 19vw, 290px); aspect-ratio: 4 / 3; padding: 0; border: 0; background: none; cursor: pointer; transition: transform .35s cubic-bezier(.2,.7,.2,1); }
+.shelf-card { position: absolute; inset: 0; background: #fbf7ef center / cover; border: 5px solid #fbf7ef; transform-origin: 50% 100%;
+  transform: rotate(calc((var(--k) - (var(--n) - 1) / 2) * 4deg)) translateX(calc((var(--k) - (var(--n) - 1) / 2) * 6px));
+  box-shadow: -1px -1px 0 rgb(255 250 240 / .9), 0 1px 1px rgb(52 48 42 / .2), 4px 12px 16px -8px rgb(52 48 42 / .45); transition: transform .35s cubic-bezier(.2,.7,.2,1); }
+.shelf-stack:hover, .shelf-stack:focus-visible { transform: translateY(-10px); }
+.shelf-stack:hover .shelf-card, .shelf-stack:focus-visible .shelf-card { transform: rotate(calc((var(--k) - (var(--n) - 1) / 2) * 9deg)) translateX(calc((var(--k) - (var(--n) - 1) / 2) * 16px)); }
+.shelf-stack:focus-visible { outline: 2px solid #26406e; outline-offset: 6px; }
+.shelf-stack.chosen .shelf-card:last-child { visibility: hidden; }
+.shelf-new { width: clamp(140px, 19vw, 290px); aspect-ratio: 4 / 3; border: 2px dashed #b9ab92; background: rgb(251 247 239 / .5); font: italic 18px var(--serif); color: #5f5040; cursor: pointer; }
+.shelf-index { position: fixed; left: 0; right: 0; bottom: 28px; display: flex; justify-content: center; gap: clamp(18px, 4vw, 54px); z-index: 2; }
+.shelf-index-item { display: grid; gap: 1px; text-align: left; border: 0; background: none; padding: 4px 2px; cursor: pointer; color: #fbf7ef; font: 13px var(--serif); letter-spacing: .05em; text-shadow: 0 1px 3px rgb(40 52 30 / .55); }
+.shelf-index-item b { font: 400 21px var(--display); letter-spacing: 0; }
+.shelf-index-item:hover b, .shelf-index-item:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
+/* chosen: the veil, the postcard large in the middle, the trip's name to its left, Turn over and Open below */
+.shelf-veil { position: fixed; inset: 0; z-index: 30; background: rgb(243 237 225 / 0); transition: background .5s ease; }
+.shelf-veil.on { background: rgb(243 237 225 / .35); }
+.shelf-layer { position: fixed; inset: 0; z-index: 31; display: grid; grid-template-columns: 1fr auto 1fr; grid-template-rows: 1fr auto auto 1fr; align-items: center; column-gap: 40px; }
+.shelf-about { grid-column: 1; grid-row: 2; justify-self: end; max-width: 300px; color: #2b211a; }
+.shelf-about h2 { margin: 0 0 6px; font: 400 clamp(34px, 4vw, 52px)/1 var(--display); }
+.shelf-about p { margin: 0 0 6px; font: italic 18px/1.4 var(--serif); color: #5f5040; }
+.shelf-about .shelf-places { font-style: normal; font-size: 16px; }
+.shelf-hero { grid-column: 2; grid-row: 2; width: min(50vw, 560px); aspect-ratio: 4 / 3; perspective: 1400px; }
+.shelf-flip { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .8s cubic-bezier(.3,.7,.2,1); }
+.shelf-hero.turned .shelf-flip { transform: rotateY(180deg); }
+.shelf-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: #fbf7ef center / cover; border: 10px solid #fbf7ef; box-shadow: -1px -1px 0 rgb(255 250 240 / .9), 0 2px 2px rgb(52 48 42 / .15), 0 40px 60px -24px rgb(52 48 42 / .6); }
+/* the postcard's back: words on the left, a stamp, a postmark and the stops on the right */
+.shelf-back { transform: rotateY(180deg); display: grid; grid-template-columns: 1fr 1fr; background: #fbf7ef; padding: 18px; gap: 18px; }
+.pc-left { border-right: 1px solid #d9ccb2; padding-right: 16px; display: grid; align-content: center; }
+.pc-words { margin: 0; font: italic 17px/1.5 var(--serif); color: #3a2a1f; }
+.pc-right { position: relative; display: grid; align-content: end; }
+.pc-stamp { position: absolute; top: 0; right: 0; width: 64px; height: 78px; background: center / cover; border: 4px solid #fbf7ef; outline: 1.5px dashed #b9ab92; outline-offset: -1px; box-shadow: 0 1px 3px rgb(0 0 0 / .2); }
+.pc-postmark { position: absolute; top: 14px; right: 52px; width: 76px; height: 76px; border-radius: 50%; border: 1.5px solid rgb(107 53 80 / .6); display: grid; place-content: center; text-align: center; font: 8px/1.3 var(--serif); letter-spacing: .08em; color: rgb(107 53 80 / .8); transform: rotate(-12deg); }
+.pc-postmark b { font-weight: 600; font-size: 9px; display: block; }
+.pc-stops { margin: 0; padding: 0; list-style: none; counter-reset: stop; }
+.pc-stops li { counter-increment: stop; font: 15px/1.9 var(--serif); color: #3a2a1f; border-bottom: 1px solid #d9ccb2; }
+.pc-stops li::before { content: "No. " counter(stop, decimal-leading-zero) "  "; font-size: 11px; letter-spacing: .06em; color: #8a7c6a; }
+.shelf-acts { grid-column: 2; grid-row: 3; display: flex; justify-content: center; align-items: center; gap: 28px; margin-top: 26px; }
+.shelf-turn { font: italic 17px var(--serif); color: #3a2a1f; min-height: 44px; }
+.shelf-wash { position: fixed; inset: 0; z-index: 40; background: #f3ede1; pointer-events: none; opacity: 0; }
+@media (max-width: 700px) {
+  .shelf-layer { grid-template-columns: 1fr; grid-template-rows: 1fr auto auto auto 1fr; justify-items: center; }
+  .shelf-about { grid-column: 1; grid-row: 2; justify-self: center; text-align: center; margin-bottom: 18px; }
+  .shelf-hero { grid-column: 1; grid-row: 3; width: 86vw; }
+  .shelf-acts { grid-column: 1; grid-row: 4; }
+  .shelf-back { grid-template-columns: 1fr; } .pc-left { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .shelf-flip, .shelf-stack, .shelf-card, .shelf-page > * { transition: none; } }

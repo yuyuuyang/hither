@@ -15,6 +15,7 @@ import { h, setScreen, go, replaceWith, blobUrl, leaveScreen, onLeave } from './
 import { renderCaptureChooser, renderCapture, renderEditFragment } from './capture.js';
 import { renderEndpaper, renderPages } from './book.js';
 import { renderRoute } from './route.js';
+import { renderShelf } from './shelf.js';
 import { svgUrl, landingHillsSVG, landscapeSVG, seedOf } from './paint.js';
 import { momentsFromFragments } from '../model/moments.js';
 
@@ -40,6 +41,7 @@ async function route(root) {
   if (!(await db.storageWorks())) return renderStorageProblem(root);
   if (hash === '/new') return renderNewTrip(root);
   if (hash === '/trips') return renderHome(root);
+  if (hash === '/shelf') return renderShelf(root);   // a test of another trips page
   const m = hash.match(/^\/trip\/([^/]+)(?:\/(capture|fragment|map|page)(?:\/([^/]+))?)?$/);
   if (m) {
     const id = safeDecode(m[1]);
