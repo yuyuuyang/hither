@@ -60,6 +60,23 @@ export async function renderRing(root) {
     h('nav', { class: 'ring-foot' }, h('button', { type: 'button', class: 'link', onclick: () => go('/new') }, 'Start a trip')));
   setScreen(root, main, 'Your trips');
 
+  // each trip's name sits just outside its arc, where the ring actually is on the screen (measured, so it holds at any size)
+  const place = () => {
+    // the ring's outline on screen (all its cards), then each name just outside it, in the direction of its arc
+    const box = stage.getBoundingClientRect(), rs = cards.map((c) => c.getBoundingClientRect());
+    const L = Math.min(...rs.map((r) => r.left)), R = Math.max(...rs.map((r) => r.right)), T = Math.min(...rs.map((r) => r.top)), B = Math.max(...rs.map((r) => r.bottom));
+    const cx = (L + R) / 2, cy = (T + B) / 2, rx = (R - L) / 2, ry = (B - T) / 2;
+    labels.forEach((lab, i) => {
+      const mine = cards.filter((c) => c._arc === arcs[i]); if (!mine.length) return;
+      const r = mine[Math.floor(mine.length / 2)].getBoundingClientRect();
+      let ex = (r.left + r.width / 2 - cx) / rx, ey = (r.top + r.height / 2 - cy) / ry; const d = Math.hypot(ex, ey) || 1; ex /= d; ey /= d;
+      const w = lab.offsetWidth, hh = lab.offsetHeight;
+      lab.style.left = `${cx + ex * (rx + 16 + w / 2) - box.left}px`; lab.style.top = `${cy + ey * (ry + 14 + hh / 2) - box.top}px`;
+    });
+  };
+  // measured after the layout settles: on load, and whenever the stage changes size
+  let pending = 0; const later = () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(() => requestAnimationFrame(place)); };
+  later(); const ro = new ResizeObserver(later); ro.observe(stage); onLeave(() => ro.disconnect());
   let paused = false; ring.style.setProperty('--spin', 0);   // the ring stands still; its names stay beside their arcs
 
   const show = (item, arc) => { centre.replaceChildren(h('p', { class: 'ring-title' }, item.place), h('span', { class: 'ring-pic', style: `background-image:${item.url}` }), h('p', { class: 'ring-trip' }, arc.x.t.name)); };
