@@ -76,6 +76,11 @@ const ROOM = (() => {
   return { wall: P2.mix('#e8d9bd', dark, cs.length ? 0.72 : 0.1), wood: P2.mix('#a87a50', dark, cs.length ? 0.55 : 0), cloth: bright.length ? bright : ['#8a3a2c', '#c4963f', '#3f4c6b'] };
 })();
 const wallPhoto = photos.find((x) => x.img && x.f.imageKind !== 'object');
+// a meal out: an indoor moment about food or a restaurant gets dining tables and chairs, and its dish is served on one
+const DINING = form === 'indoors' && (/\b(dinner|lunch|breakfast|brunch|meal|steak|menu|dish|plate|restaurant|caf[eé]|bistro|diner|food|ate|eat|tasted?|waiter|served)\b/i.test(`${place} ${M.fragments.map((f) => f.text || '').join(' ')}`) || photos.some((x) => x.f.imageKind === 'object'));
+const TABLES = [[-20, -6.5], [0, -6.5], [20, -6.5]];   // x, z of each dining table; the dish goes on the middle one
+// the dish served on the middle table: its photo cut along the AI's outline, standing on the tabletop
+const dishPhoto = DINING ? photos.find((x) => x.img && x.f.imageKind === 'object' && Array.isArray(x.f.aiResult?.outline) && x.f.aiResult.outline.length >= 8) : null;
 document.title = `${place} - Hither`;
 
 // ------------------------------------------------------------------------------------------------- the world
@@ -244,8 +249,44 @@ if (INDOOR) {
       D.poly(g, [[bx - bw * 0.7, y], [bx + bw * 0.7, y], [bx + bw, y + bh * 0.6], [bx + bw * 0.5, y + bh], [bx - bw * 0.5, y + bh], [bx - bw, y + bh * 0.6]]);
   }, { w: 18.4, h: 9.3, name: 'shelf' });
   H.popup(shelfPts, (Pc) => { Pc.fill('#8a5a3a'); Pc.marks('hatch', { color: '#5e3c25', alpha: 0.3, size: 0.05 }); Pc.rim(); }, { x: -34, z: -15.5 });
+  if (DINING) {
+    // dining tables: a tabletop with a cloth hanging down in the photo's colours, a woven hem, legs below; a chair
+    // either side. The middle table carries the dish (one connected cut-out: the plate stands on the tabletop).
+    const TOP = 3.6, HEM = 0.9, Wt = 3.7;
+    const table = (g) => { D.poly(g, [[-Wt, TOP], [Wt, TOP], [Wt + 0.25, HEM], [-Wt - 0.25, HEM]]); D.rect(g, -3.2, 0, 0.3, HEM + 0.1); D.rect(g, 2.9, 0, 0.3, HEM + 0.1); };
+    let dish = null;
+    if (dishPhoto) {
+      const o = dishPhoto.f.aiResult.outline, img = dishPhoto.img, xs = o.map((p) => p[0]), ys = o.map((p) => p[1]);
+      const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+      const ar = ((bx1 - bx0) * img.width) / ((by1 - by0) * img.height), dw = Math.min(5.2, 3.2 * Math.sqrt(ar)), dh = dw / ar;
+      const poly = o.map(([x, y]) => [((x - bx0) / (bx1 - bx0) - 0.5) * dw, TOP - 0.25 + (1 - (y - by0) / (by1 - by0)) * dh]);
+      dish = { poly, img, sW: dw / (bx1 - bx0), sH: dh / (by1 - by0), bx0, by0, dw, dh };
+    }
+    const clothPaint = (withDish) => (Pc) => {
+      const { g } = Pc;
+      Pc.fill('#5e3c25');
+      Pc.layer((gg) => { gg.beginPath(); gg.moveTo(-Wt, TOP); gg.lineTo(Wt, TOP); gg.lineTo(Wt + 0.25, HEM); gg.lineTo(-Wt - 0.25, HEM); gg.closePath(); gg.fill(); }, ROOM.cloth[0], { depth: 0.9 });
+      Pc.layer((gg) => { gg.beginPath(); gg.moveTo(-Wt - 0.2, HEM + 0.55); gg.lineTo(Wt + 0.2, HEM + 0.55); gg.lineTo(Wt + 0.25, HEM); gg.lineTo(-Wt - 0.25, HEM); gg.closePath(); gg.fill(); }, ROOM.cloth[1] || '#c4963f', { depth: 0.5, shadow: 0 });
+      Pc.marks('hatch', { color: P2.shade(ROOM.cloth[0], -0.25), alpha: 0.25, size: 0.04, region: { x0: -Wt, x1: Wt, y0: HEM, y1: TOP } });
+      if (withDish && dish) Pc.draw(() => {
+        g.save(); g.beginPath(); dish.poly.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.clip();
+        g.translate(-dish.dw / 2 - dish.bx0 * dish.sW, TOP - 0.25 + dish.dh + dish.by0 * dish.sH); g.scale(1, -1);
+        g.drawImage(dish.img, 0, 0, dish.sW, dish.sH); g.restore();
+      });
+      Pc.rim();
+    };
+    const tableShape = P2.fromDrawing(table, { w: 8.2, h: 3.8, name: 'dining table' });
+    const servedShape = dish ? P2.fromDrawing((g) => { table(g); D.poly(g, dish.poly); }, { w: Math.max(8.2, dish.dw + 0.4), h: TOP + dish.dh + 0.2, name: 'table with the dish' }) : tableShape;
+    // a chair seen from the side: the back post on the side away from the table, a seat, a front leg
+    const chair = (flip) => P2.fromDrawing((g) => { const back = flip ? 0.85 : -1.1, front = flip ? -1.1 : 0.85; D.rect(g, back, 0, 0.25, 4.6); D.rect(g, -1.1, 2, 2.2, 0.3); D.rect(g, front, 0, 0.25, 2.1); }, { w: 2.6, h: 4.8, name: 'chair' });
+    TABLES.forEach(([x, z], k) => {
+      H.popup(chair(false), (Pc) => { Pc.gradient('#a8784c', '#6b4a33', 0); Pc.rim(); }, { x: x - 5, z: z - 0.6, yaw: 0 });
+      H.popup(k === 1 ? servedShape : tableShape, clothPaint(k === 1), { x, z, yaw: 0 });
+      H.popup(chair(true), (Pc) => { Pc.gradient('#a8784c', '#6b4a33', 0); Pc.rim(); }, { x: x + 5, z: z - 0.6, yaw: 0 });
+    });
+  }
   // a low table, the lamp above it
-  H.popup(P2.fromDrawing((g) => { D.rect(g, -6, 3, 12, 0.5); D.rect(g, -5.4, 0, 0.4, 3); D.rect(g, 5, 0, 0.4, 3); }, { w: 12.4, h: 3.6, name: 'table' }),
+  if (!DINING) H.popup(P2.fromDrawing((g) => { D.rect(g, -6, 3, 12, 0.5); D.rect(g, -5.4, 0, 0.4, 3); D.rect(g, 5, 0, 0.4, 3); }, { w: 12.4, h: 3.6, name: 'table' }),
     (Pc) => { Pc.gradient('#9a6a44', '#6b4a33', 0); Pc.rim(); }, { x: 18, z: -9 });
   H.popup(P2.fromDrawing((g) => { D.rect(g, -0.08, 0, 0.16, 7); D.poly(g, [[-1.3, 7], [1.3, 7], [0.7, 8.4], [-0.7, 8.4]]); }, { w: 2.8, h: 8.6, name: 'lamp' }),
     (Pc) => { Pc.fill('#4a3424'); Pc.layer((g) => { g.beginPath(); g.moveTo(-1.3, 7); g.lineTo(1.3, 7); g.lineTo(0.7, 8.4); g.lineTo(-0.7, 8.4); g.fill(); }, '#f2d39a', { depth: 0.7 }); Pc.rim(); }, { x: 30, z: -11 });
@@ -267,6 +308,7 @@ const photoPaint = (img) => (Pc) => {
 };
 for (const { f, img } of photos) {
   if (INDOOR && wallPhoto && f === wallPhoto.f) continue;   // it hangs on the wall
+  if (dishPhoto && f === dishPhoto.f) continue;              // it is served on the middle table
   // an object (a dish, a ticket, a cup) is cut out of its photo along the outline the AI traced: a paper cut-out
   const outline = f.aiResult?.outline;
   if (img && f.imageKind === 'object' && Array.isArray(outline) && outline.length >= 8) {
@@ -287,7 +329,7 @@ for (const { f, img } of photos) {
             g.drawImage(img, 0, 0, sW, sH); g.restore();
           });
           Pc.rim();
-        }, { ...nextSpot(), z: -3 - r() * 2 });
+        }, DINING ? { x: TABLES[1][0], z: TABLES[1][1] + 0.35, base: 3.6 } : { ...nextSpot(), z: -3 - r() * 2 });   // served on the middle table
         continue;
       }
     } catch (err) { console.warn('[scene] object cut-out skipped', err); }
