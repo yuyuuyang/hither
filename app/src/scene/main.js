@@ -48,13 +48,17 @@ const aiColours = reads.flatMap((x) => x.palette || []).filter((c) => /^#[0-9a-f
 const ELEMENTS = [...new Set(reads.flatMap((x) => x.elements || []))].slice(0, 5);
 // the AI's colours tint the Moment's palette (blended, so the paper stays soft): sky and sun from the lightest and warmest
 // a sunset (or golden hour) outdoors: the photo's own light, a golden sky and an orange sun over dark olive land
-const GOLDEN = aiColours.length >= 3 && (feel?.warmth ?? 0) >= 0.7 && (tod === 'evening' || /\b(sunset|sunrise|golden|dusk|dawn)\b/i.test(reads.map((x) => `${x.description || ''} ${x.mood || ''}`).join(' ')));
+// It is decided by what the Moment is about, never by how warm a reading comes back: the AI saw a sunset in a photo,
+// or the person's own words name one ("a red sun", "the evening light"). Outdoors only.
+const SUNSET = /\b(sunset|sunrise|sundown|golden hour|golden light|dusk|dawn|red sun|setting sun|evening light)\b/i;
+const GOLDEN = !['indoors', 'city'].includes(landformFor(M)) && (SUNSET.test(reads.map((x) => `${x.description || ''} ${x.mood || ''}`).join(' ')) || SUNSET.test(M.fragments.map((f) => f.text || '').join(' ')));
 const P = (() => {
   const base = PAL[mood];
-  if (aiColours.length < 2) return base;
+  if (aiColours.length < 2 && !GOLDEN) return base;
+  const cs = aiColours.length >= 2 ? aiColours : ['#f2b25a', '#e8742a', '#6c7442'];   // a sunset without a reading: its own colours
   const lum = (c) => { const n = parseInt(c.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255); };
-  const byLight = [...aiColours].sort((a, b) => lum(b) - lum(a));
-  const warmest = [...aiColours].sort((a, b) => (parseInt(b.slice(1, 3), 16) - parseInt(b.slice(5, 7), 16)) - (parseInt(a.slice(1, 3), 16) - parseInt(a.slice(5, 7), 16)))[0];
+  const byLight = [...cs].sort((a, b) => lum(b) - lum(a));
+  const warmest = [...cs].sort((a, b) => (parseInt(b.slice(1, 3), 16) - parseInt(b.slice(5, 7), 16)) - (parseInt(a.slice(1, 3), 16) - parseInt(a.slice(5, 7), 16)))[0];
   if (GOLDEN) {   // designed as a value ramp (light far, dark near); the photo's colours only nudge it
     const dark = byLight[byLight.length - 1];
     return { ...base,
@@ -600,7 +604,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v14`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v15`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
   // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
   // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
   // keeps its drawn hills).
