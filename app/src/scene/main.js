@@ -600,8 +600,9 @@ if (SNAP) {
     const c = document.createElement('canvas'); c.width = 48; c.height = 36; const g = c.getContext('2d', { willReadFrequently: true });
     g.drawImage(H.renderer.domElement, 0, 0, 48, 36);
     const d = g.getImageData(0, 0, 48, 36).data; let light = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] + d[i + 1] + d[i + 2] > 240) light++;
-    return light > 48 * 36 * 0.3;
+    // a frame that was not drawn is black; a dark scene (a candlelit room) is still well above that
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] + d[i + 1] + d[i + 2] > 60) light++;
+    return light > 48 * 36 * 0.5;
   };
   let tries = 0;
   const take = () => {
