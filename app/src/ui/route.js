@@ -16,7 +16,7 @@ import { h, setScreen, go, blobUrl, onLeave, onLeaveShown, announceLater } from 
 import { takeFlash, takeKept, rememberReturn, openCaptureSheet } from './capture.js';
 import { typeIcon } from './icons.js';
 import { playLanding } from './landing.js';
-import { moodFor, seedOf, svgUrl, landscapeSVG, smoothPath, routeStops, routeSVG, stopLand } from './paint.js';
+import { moodFor, seedOf, rng, svgUrl, landscapeSVG, smoothPath, routeStops, routeSVG, stopLand } from './paint.js';
 
 const tripHash = (trip) => `/trip/${encodeURIComponent(trip.id)}`;
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -373,14 +373,22 @@ function airLayer() {
   return air;
 }
 
-// A room's cut-out on the route follows the outline its scene sent with the picture (the served table, its chairs and
-// lamp): the picture is masked by it and the cut is sized so the table set stands on the stop, the size of the hills.
+// A room's cut-out on the route: a large torn-paper piece of its picture around the served table set (the box the
+// scene sent with the picture), with the wall behind it and the floor in front, so it reads as the room itself.
 function shapeCut(land, maskUrl, box) {
-  const L = land._L, [x0, y0, x1, y1, ar] = box, hgt = 230, bgH = hgt / (y1 - y0), bgW = bgH * ar, w = (x1 - x0) * bgW;
-  Object.assign(land.style, { left: `${L.left + L.width / 2 - w / 2}px`, top: `${L.top + L.height - hgt}px`, width: `${w}px`, height: `${hgt}px` });
-  const cut = land.querySelector('.land-cut'), size = `${bgW}px ${bgH}px`, pos = `${-x0 * bgW}px ${-y0 * bgH}px`, url = `url('${maskUrl}')`;
-  Object.assign(cut.style, { clipPath: 'none', webkitClipPath: 'none', maskImage: url, webkitMaskImage: url, maskSize: size, webkitMaskSize: size,
-    maskPosition: pos, webkitMaskPosition: pos, maskRepeat: 'no-repeat', webkitMaskRepeat: 'no-repeat', backgroundSize: size, backgroundPosition: pos });
+  void maskUrl;
+  const L = land._L, [bx0, by0, bx1, by1, ar] = box, bw = bx1 - bx0, bh = by1 - by0;
+  const x0 = Math.max(0, bx0 - bw * 0.3), x1 = Math.min(1, bx1 + bw * 0.3), y0 = Math.max(0, by0 - bh * 0.06), y1 = Math.min(1, by1 + bh * 0.6);
+  const hgt = 330, bgH = hgt / (y1 - y0), bgW = bgH * ar, w = (x1 - x0) * bgW;
+  Object.assign(land.style, { left: `${L.left + L.width / 2 - w / 2}px`, top: `${L.top + L.height - hgt + 40}px`, width: `${w}px`, height: `${hgt}px` });
+  // torn edges: a little jitter along each side
+  const r = rng(Math.round(bx0 * 1e4)), edge = [], n = 14;
+  for (let k = 0; k <= n; k++) edge.push(`${(k / n * 100).toFixed(1)}% ${(r() * 2.2).toFixed(1)}%`);
+  for (let k = 1; k <= n; k++) edge.push(`${(100 - r() * 2.2).toFixed(1)}% ${(k / n * 100).toFixed(1)}%`);
+  for (let k = n - 1; k >= 0; k--) edge.push(`${(k / n * 100).toFixed(1)}% ${(100 - r() * 2.2).toFixed(1)}%`);
+  for (let k = n - 1; k >= 1; k--) edge.push(`${(r() * 2.2).toFixed(1)}% ${(k / n * 100).toFixed(1)}%`);
+  const clip = `polygon(${edge.join(', ')})`, size = `${bgW}px ${bgH}px`, pos = `${-x0 * bgW}px ${-y0 * bgH}px`;
+  Object.assign(land.querySelector('.land-cut').style, { clipPath: clip, webkitClipPath: clip, maskImage: 'none', webkitMaskImage: 'none', backgroundSize: size, backgroundPosition: pos });
 }
 
 // ---- each Moment's picture: a still of its 3D scene (made one at a time while the route is idle) ----
