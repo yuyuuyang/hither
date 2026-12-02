@@ -1058,3 +1058,41 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
   .shelf-back { grid-template-columns: 1fr; } .pc-left { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .shelf-flip, .shelf-stack, .shelf-card, .shelf-page > * { transition: none; } }
+
+/* ---- a test trips page (#/ring): every postcard stands edge-on around a paper oval; one trip comes in close ---- */
+.ring-page { min-height: 100vh; display: grid; justify-items: center; align-content: start; padding-top: 4vh; overflow: hidden; }
+.ring-top { margin: 0; }
+.ring-stage { position: relative; width: min(94vw, 1180px); height: 72vh; perspective: 1600px; }
+.ring-tilt { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(64deg); transition: transform 1.5s cubic-bezier(.6,0,.2,1), opacity .5s; }
+.ring { --R: min(34vw, 420px); position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; transform: rotateZ(calc(var(--spin, 0) * 360deg)); transition: transform 1.5s cubic-bezier(.6,0,.2,1); }
+.ring-card { position: absolute; left: -46px; top: -34px; width: 92px; height: 69px; padding: 0; border: 3px solid #fbf7ef; background: #fbf7ef center / cover; cursor: pointer;
+  transform: rotateZ(calc(var(--u) * 360deg)) translateX(var(--R)) rotateX(-90deg) translateY(-34px); transform-origin: 50% 50%;
+  box-shadow: 0 1px 2px rgb(52 48 42 / .25); transition: opacity .6s, filter .3s, transform .3s; backface-visibility: visible; }
+.ring-card.lit { filter: brightness(1.08); transform: rotateZ(calc(var(--u) * 360deg)) translateX(var(--R)) rotateX(-90deg) translateY(-46px); }
+.ring-card:focus-visible { outline: 2px solid #26406e; }
+.ring-card.dim { opacity: .12; pointer-events: none; }
+.ring-centre { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; justify-items: center; gap: 10px; text-align: center; pointer-events: none; transition: opacity .4s; }
+.ring-hello { margin: 0; font: 400 clamp(36px, 4.4vw, 62px)/1 var(--display); color: #2b211a; }
+.ring-title { margin: 0; font: 400 28px/1.1 var(--display); color: #2b211a; max-width: 320px; }
+.ring-pic { width: 220px; aspect-ratio: 4 / 3; background: center / cover; border: 6px solid #fbf7ef; box-shadow: 0 10px 20px -10px rgb(52 48 42 / .5); }
+.ring-trip { margin: 0; font: italic 15px var(--serif); color: #5f5040; }
+.ring-label { position: absolute; left: calc(50% + var(--lx) * min(45vw, 590px)); top: calc(50% + var(--ly) * min(23vw, 290px)); translate: -50% -50%; border: 0; background: none; cursor: pointer; font: 400 22px var(--display); color: #2b211a; white-space: nowrap; transition: opacity .4s; }
+.ring-label sup { font: 11px var(--serif); margin-left: 3px; color: #8a7c6a; }
+.ring-label:hover, .ring-label:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
+.ring-foot { position: fixed; left: 0; right: 0; bottom: 26px; display: flex; justify-content: center; z-index: 2; }
+.ring-foot .link { font: italic 18px var(--serif); color: #fbf7ef; text-shadow: 0 1px 3px rgb(40 52 30 / .55); }
+/* close: the ring swings in, low and to the right, its other trips faded; the stop on the left */
+.close .ring-tilt { transform: translateX(86%) translateY(14%) rotateX(76deg) rotateZ(40deg) scale(1.8); }
+.close .ring-centre, .close .ring-label { opacity: 0; pointer-events: none; }
+.ring-panel { position: fixed; left: max(5vw, 40px); top: 50%; translate: 0 -50%; width: min(36vw, 440px); z-index: 3; color: #2b211a; }
+.ring-panel[hidden] { display: none; }
+.ring-kicker { margin: 0 0 6px; font: 13px var(--serif); letter-spacing: .12em; text-transform: uppercase; color: #5f5040; }
+.ring-panel h2 { margin: 0 0 14px; font: 400 clamp(30px, 3.4vw, 46px)/1.05 var(--display); }
+.ring-panel-pic { display: block; width: 100%; aspect-ratio: 4 / 3; background: center / cover; border: 8px solid #fbf7ef; box-shadow: 0 18px 30px -16px rgb(52 48 42 / .55); }
+.ring-count { margin: 12px 0 4px; font: italic 15px var(--serif); color: #5f5040; }
+.ring-acts { display: flex; gap: 24px; align-items: center; }
+.ring-acts .link { font: 18px var(--serif); color: #2b211a; min-height: 44px; }
+.ring-acts .ring-open { font-weight: 600; }
+.leaving .ring-tilt { transform: translateX(60%) translateY(30%) rotateX(80deg) rotateZ(40deg) scale(4); opacity: 0; transition-duration: .55s; }
+.leaving .ring-panel { opacity: 0; transition: opacity .3s; }
+@media (prefers-reduced-motion: reduce) { .ring-tilt, .ring, .ring-card { transition: none; } }

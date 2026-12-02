@@ -16,6 +16,7 @@ import { renderCaptureChooser, renderCapture, renderEditFragment } from './captu
 import { renderEndpaper, renderPages } from './book.js';
 import { renderRoute } from './route.js';
 import { renderShelf } from './shelf.js';
+import { renderRing } from './ring.js';
 import { svgUrl, landingHillsSVG, landscapeSVG, seedOf } from './paint.js';
 import { momentsFromFragments } from '../model/moments.js';
 
@@ -42,6 +43,7 @@ async function route(root) {
   if (hash === '/new') return renderNewTrip(root);
   if (hash === '/trips') return renderHome(root);
   if (hash === '/shelf') return renderShelf(root);   // a test of another trips page
+  if (hash === '/ring') return renderRing(root);     // and another
   const m = hash.match(/^\/trip\/([^/]+)(?:\/(capture|fragment|map|page)(?:\/([^/]+))?)?$/);
   if (m) {
     const id = safeDecode(m[1]);
