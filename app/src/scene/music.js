@@ -16,7 +16,7 @@ const KEYS = {
  * @param {{warmth?: number, energy?: number} | null} feel the AI reading, averaged over the Moment: warmth picks a major
  *   or minor key and how low it sits, energy the tempo and how many notes there are (a still moment is sparse).
  */
-export function scoreFor(mood, seed = 1, feel = null) {
+export function scoreFor(mood, seed = 1, feel = null, form = 'hills') {
   let K = KEYS[mood] || KEYS.calm;
   if (feel && Number.isFinite(feel.warmth)) K = feel.warmth >= 0.62 ? KEYS.warm : feel.warmth <= 0.35 ? KEYS.blue : feel.energy >= 0.6 ? KEYS.fresh : KEYS.calm;
   const energy = feel && Number.isFinite(feel.energy) ? feel.energy : 0.45;
@@ -36,5 +36,9 @@ export function scoreFor(mood, seed = 1, feel = null) {
       bars.push({ beats: 4, chord, bass: [[0, K.root - 24 + c[0]], ...(i % 2 ? [[2, K.root - 24 + c[2]]] : [])], melody: rep === 0 && i === 0 ? [] : melody });
     });
   }
-  return { bpm: K.bpm, bars, gain: 0.42, seed, wet: 0.38 };
+  // the place shapes the room the piano plays in: close and dry indoors, wide and low in the mountains, soft and far in a city
+  const ROOM = { indoors: { gain: 0.36, wet: 0.16, dry: 0.95 }, mountains: { gain: 0.42, wet: 0.55, dry: 0.75, low: -12 }, 'plain-mountains': { gain: 0.42, wet: 0.48, dry: 0.8 }, city: { gain: 0.34, wet: 0.5, dry: 0.7 }, beach: { gain: 0.42, wet: 0.42, dry: 0.85 } }[form] || { gain: 0.42, wet: 0.38, dry: 0.85 };
+  // an octave lower in the mountains, but never down into mud
+  if (ROOM.low) for (const b of bars) { b.bass = b.bass.map(([t, m, v]) => [t, m + ROOM.low >= 31 ? m + ROOM.low : m, v]); }
+  return { bpm: K.bpm, bars, gain: ROOM.gain, seed, wet: ROOM.wet, dry: ROOM.dry };
 }

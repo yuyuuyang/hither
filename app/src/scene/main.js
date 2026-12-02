@@ -421,8 +421,8 @@ function foldBack() {
 }
 
 // ------------------------------------------------------------------------------------------------- music and sound
-const music = new FeltPianoPlayer(scoreFor(mood, seedOf(M.id), feel));
-const ambience = startAmbience({ mood, sounds });
+const music = new FeltPianoPlayer(scoreFor(mood, seedOf(M.id), feel, form));
+const ambience = startAmbience({ mood, sounds, form });   // the place decides the background sound
 let soundOn = true, unlocked = false;
 function unlockSound() {
   if (unlocked || !soundOn) return; unlocked = true;
