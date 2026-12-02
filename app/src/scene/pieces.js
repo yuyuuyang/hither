@@ -49,13 +49,23 @@ export function addPieces(H, life, elements, { P, r, ink, RIVER_Z, customs = [],
     }
   }
   if (has('animals')) {   // a few grazing silhouettes on the far bank, as in a savannah
-    const animal = (s) => P2.fromDrawing((g) => {
-      D.ell(g, 0, 1.25 * s, 1.1 * s, 0.5 * s);                                   // body
-      D.poly(g, [[0.85 * s, 1.4 * s], [1.5 * s, 2.0 * s], [1.75 * s, 1.85 * s], [1.15 * s, 1.15 * s]]);   // neck
-      D.ell(g, 1.72 * s, 1.9 * s, 0.32 * s, 0.2 * s);                             // head
-      for (const lx of [-0.75, -0.45, 0.45, 0.75]) D.rect(g, lx * s - 0.07 * s, 0, 0.14 * s, 1.0 * s);    // legs
-    }, { w: 4 * s, h: 2.4 * s, name: 'animal' });
-    for (let i = 0; i < 3; i++) card(animal(at(1.7, 2.2)), flat('#4a3a2c'), { x: at(-26, 26), z: RIVER_Z(0) - 3 - r() * 2, yaw: (r() - 0.5) * 0.3 });
+    // an antelope (not a long-necked thing): a deep body, a short neck, horns and ears, a flick of tail; most graze, one looks up
+    const animal = (s, up) => P2.fromDrawing((g) => {
+      D.ell(g, 0, 1.3 * s, 0.95 * s, 0.4 * s);                                    // body
+      D.poly(g, [[-0.85 * s, 1.5 * s], [-1.15 * s, 1.05 * s], [-1.05 * s, 1.0 * s], [-0.8 * s, 1.3 * s]]);   // tail
+      for (const lx of [-0.68, -0.5, 0.5, 0.68]) D.rect(g, lx * s - 0.05 * s, 0, 0.1 * s, 1.05 * s);    // thin legs
+      if (up) {   // head up, alert
+        D.poly(g, [[0.6 * s, 1.55 * s], [0.95 * s, 1.95 * s], [1.15 * s, 1.85 * s], [0.9 * s, 1.25 * s]]);
+        D.ell(g, 1.2 * s, 1.92 * s, 0.26 * s, 0.13 * s);
+        D.poly(g, [[1.02 * s, 2.0 * s], [0.9 * s, 2.45 * s], [0.97 * s, 2.46 * s], [1.1 * s, 2.02 * s]]);   // horn
+        D.poly(g, [[0.98 * s, 1.98 * s], [0.78 * s, 2.12 * s], [0.95 * s, 2.06 * s]]);                       // ear
+      } else {    // grazing: the neck reaches down to the grass
+        D.poly(g, [[0.6 * s, 1.5 * s], [1.15 * s, 0.75 * s], [1.3 * s, 0.85 * s], [0.85 * s, 1.15 * s]]);
+        D.ell(g, 1.3 * s, 0.68 * s, 0.24 * s, 0.12 * s);
+        D.poly(g, [[1.12 * s, 0.82 * s], [0.98 * s, 1.15 * s], [1.05 * s, 1.17 * s], [1.2 * s, 0.84 * s]]);   // horn
+      }
+    }, { w: 4 * s, h: 2.6 * s, name: 'animal' });
+    for (let i = 0; i < 3; i++) card(animal(at(1.5, 1.9), i === 1), flat('#4a3a2c'), { x: at(-26, 26), z: RIVER_Z(0) - 3 - r() * 2, yaw: (r() - 0.5) * 0.3 });
   }
   if (has('boat')) {
     card(P2.fromDrawing((g) => { D.poly(g, [[-2.2, 0.4], [2.2, 0.4], [1.6, 0], [-1.6, 0]]); D.rect(g, -0.06, 0.4, 0.12, 2.6); D.poly(g, [[0.1, 0.9], [1.5, 0.9], [0.1, 2.8]]); }, { w: 4.6, h: 3.2, name: 'boat' }),
