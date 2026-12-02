@@ -84,7 +84,7 @@ async function renderHome(root) {
     const moments = momentsFromFragments(fragments);
     const records = new Map((await db.listMoments(t.id)).map((m) => [m.id, m]));
     const times = fragments.map((f) => Date.parse(f.time)).filter(Number.isFinite);
-    const still = (r) => (r?.thumb && /\|v(9|10|11|12)$/.test(r.thumbKey || '') ? r.thumb : null);   // pictures from before v9 may be black
+    const still = (r) => (r?.thumb && /\|v(9|10|11|12|13)$/.test(r.thumbKey || '') ? r.thumb : null);   // pictures from before v9 may be black
     const pictures = moments.map((m) => still(records.get(m.id)) || m.fragments.find((f) => f.type === 'image' && f.file)?.file).filter(Boolean).slice(-3);
     return [t.id, { first: times.length ? Math.min(...times) : null, fragments: fragments.length, moments: moments.length, pictures }];
   })));

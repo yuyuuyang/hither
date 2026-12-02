@@ -205,6 +205,8 @@ if (!INDOOR) H.popup(P2.shape.rect(170, 60), (Pc) => {
   Pc.marks('dot', { color: '#ffffff', alpha: 0.25, size: 0.02, density: 0.3 });
 }, { x: 0, z: -48, res: 0.4 });
 
+// outdoors, the ridges and the trees on them: their skyline is the top edge of the cut-out on the route
+const SKYLINE = [];
 // the ridge profiles for each kind of land (height as a share of the ridge's height, along its length t = 0..1)
 const tri = (u) => 1 - Math.abs(((u % 1) + 1) % 1 * 2 - 1);   // a repeating peak, 0..1
 const PROFILE = {
@@ -229,7 +231,7 @@ const ridgeOf = (f, w, h, seed) => {
 };
 (INDOOR ? [] : BEACH ? [[-40, 9, 0, 150, 0.16], [-36, 6, 1, 140, 0.08]] : [[-40, 26, 0, 150, 0.16], [-32, 21, 0, 140, 0.04], [-25, 17, 1, 128, 0], [-19, 12.5, 2, 124, 0], [-13.6, 8, 3, 120, 0]]).forEach(([z, hgt, k, w, lift], n) => {
   // in a town only the nearest row is rooftops; the rows behind stay low hills
-  H.popup(ridgeOf(rowForm(n), w, hgt * rowHeight(n), seedOf(M.id) + n + 1), (Pc) => {
+  const ridge = H.popup(ridgeOf(rowForm(n), w, hgt * rowHeight(n), seedOf(M.id) + n + 1), (Pc) => {
     const c = CITY ? P2.mix(['#5b6178', '#4c5168', '#424760', '#383c52', '#2f3346'][n], P.hills[k], 0.15) : P.hills[k];
     Pc.gradient(P2.shade(c, 0.08 + lift), P2.shade(c, -0.1 + lift), Math.PI / 2);
     Pc.marks('dot', { color: P2.shade(c, -0.3), alpha: 0.25, size: 0.025, density: 0.4 });
@@ -239,6 +241,7 @@ const ridgeOf = (f, w, h, seed) => {
     }
     Pc.rim({ color: P.rim });
   }, { x: 0, z, res: z < -30 ? 0.4 : 0.6 });
+  if (n >= 2) SKYLINE.push(ridge.group);   // the nearer ranges: the curve you see (the far pale ones run off the top)
 });
 // small cut-paper trees on the nearest ridge line, as on the home route
 r = rng(seedOf(M.id) + 9);
@@ -246,7 +249,7 @@ const tree = (s) => P2.fromDrawing((g) => { D.poly(g, [[-0.5 * s, 0], [0.5 * s, 
 for (let i = 0; i < (INDOOR || BEACH || CITY ? 0 : 22); i++) {
   const far = i >= 14, s = far ? 0.9 + r() * 0.8 : 1.2 + r() * 1.6, x = -60 + (far ? (i - 14) * 16 : i * 9) + (r() - 0.5) * 6;
   const z = far ? -22 - r() * 2 : -13 - r() * 2.5;
-  H.popup(tree(s), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.06), P2.shade(P.hills[3], -0.12), 0); Pc.rim(); }, { x, z, cross: true, sway: 0.3 });
+  SKYLINE.push(...[].concat(H.popup(tree(s), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.06), P2.shade(P.hills[3], -0.12), 0); Pc.rim(); }, { x, z, cross: true, sway: 0.3 })).map((h) => h.group));
 }
 for (const x of INDOOR || BEACH || CITY ? [] : [-44, -37, 38, 46]) H.popup(tree(1.6 + r() * 0.8), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.04), P2.shade(P.hills[3], -0.14), 0); Pc.rim(); }, { x, z: 2 + r() * 3, cross: true, sway: 0.35 });
 
@@ -597,7 +600,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v12`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v13`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
   // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
   // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
   // keeps its drawn hills).
@@ -611,8 +614,8 @@ if (SNAP) {
   };
   // the outline of the route cut-out: the same frame drawn again with only those pieces, flat white on nothing; its
   // alpha is the mask, and the box (fractions of the picture) is where they sit in it
-  const outsideMask = () => {
-    const R = H.renderer, S = H.scene, el = R.domElement, keep = new Set(OUTSIDE), shown = new Map();
+  const outsideMask = (pieces, below) => {   // below: everything under the pieces' top edge (a skyline), not only their outline
+    const R = H.renderer, S = H.scene, el = R.domElement, keep = new Set(pieces), shown = new Map();
     S.children.forEach((c) => { shown.set(c, c.visible); c.visible = keep.has(c) || [...keep].some((g) => { let p = g.parent; while (p) { if (p === c) return true; p = p.parent; } return false; }); });
     const bg = S.background, fog = S.fog, white = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, toneMapped: false });
     S.background = new THREE.Color('#000000'); S.fog = null; S.overrideMaterial = white;
@@ -621,6 +624,7 @@ if (SNAP) {
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(el, 0, 0);
     const img = g.getImageData(0, 0, W, Hh), d = img.data; let x0 = W, y0 = Hh, x1 = 0, y1 = 0;
     for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, a = d[i]; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a > 40 ? 255 : 0; if (a > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    if (below) for (let x = 0; x < W; x++) { let on = false; for (let y = 0; y < Hh; y++) { const i = (y * W + x) * 4; if (d[i + 3]) on = true; else if (on) d[i + 3] = 255; } }
     g.putImageData(img, 0, 0);
     S.overrideMaterial = null; S.background = bg; S.fog = fog; shown.forEach((v, ch) => { ch.visible = v; }); white.dispose();
     return x1 > x0 ? { canvas: c, box: [x0 / W, y0 / Hh, (x1 + 1) / W, (y1 + 1) / Hh, W / Hh] } : null;
@@ -629,7 +633,7 @@ if (SNAP) {
   const take = () => {
     if (!drawn()) { if (++tries < 12) return setTimeout(take, 700); return parent.postMessage({ hither: 'snapshot-failed', moment: M.id }, location.origin); }
     H.renderer.domElement.toBlob((blob) => {
-      const cut = OUTSIDE.length ? outsideMask() : null;
+      const cut = OUTSIDE.length ? outsideMask(OUTSIDE, false) : SKYLINE.length ? outsideMask(SKYLINE, true) : null;
       const send = (mask) => parent.postMessage({ hither: 'snapshot', moment: M.id, key, blob, mask, box: cut?.box }, location.origin);
       if (cut) cut.canvas.toBlob(send, 'image/png'); else send(null);
     }, 'image/jpeg', 0.86);
