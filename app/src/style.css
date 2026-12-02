@@ -1096,3 +1096,10 @@ body { background: var(--fibre), radial-gradient(120% 90% at 40% 30%, #faf6ec 0%
 .leaving .ring-tilt { transform: translateX(60%) translateY(30%) rotateX(80deg) rotateZ(40deg) scale(4); opacity: 0; transition-duration: .55s; }
 .leaving .ring-panel { opacity: 0; transition: opacity .3s; }
 @media (prefers-reduced-motion: reduce) { .ring-tilt, .ring, .ring-card { transition: none; } }
+/* a tall window (taller than wide): the ring takes more of the width and stands more upright, so it fills the page */
+@media (max-aspect-ratio: 1/1) {
+  .ring-stage { --R: min(39vw, 400px, 40vh); height: 78vh; }
+  .ring-tilt { transform: rotateX(54deg); }
+  .ring-page { padding-top: 3vh; }
+}
+@media (max-aspect-ratio: 3/4) { .ring-stage { --R: min(41vw, 400px, 36vh); } .ring-tilt { transform: rotateX(48deg); } }
