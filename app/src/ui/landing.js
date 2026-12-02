@@ -35,7 +35,7 @@ export function playLanding(trip, stops, subtitle, mood = 'calm', month = '') {
   stops.forEach((s, mi) => {
     for (let k = 0; k < per; k++) {
       const d = Math.random(), w = Math.round(34 + d * d * 110), ar = [0.75, 1, 1.33, 1.5][(mi + k) % 4];
-      const t = h('div', { class: `landing-tile${d < 0.3 ? ' far' : d > 0.86 ? ' near' : ''}`, style: `width:${w}px;height:${Math.round(w / ar)}px;background-image:${s.art};z-index:${Math.round(d * 100)};opacity:${d < 0.3 ? 0.72 : 1}` });
+      const t = h('div', { class: `landing-tile${d < 0.3 ? ' far' : d > 0.86 ? ' near' : ''}`, 'data-m': mi, style: `width:${w}px;height:${Math.round(w / ar)}px;background-image:${s.art};z-index:${Math.round(d * 100)};opacity:${d < 0.3 ? 0.72 : 1}` });
       box.append(t);
       let x, y; do { x = Math.random() * W; y = Math.random() * H; } while (((x - cx) / clearRX) ** 2 + ((y - cy) / clearRY) ** 2 < 1.3);
       const sp = 0.08 + d * 0.32, ang = Math.random() * Math.PI * 2;

@@ -143,7 +143,8 @@ export async function renderRoute(root, trip) {
   ), trip.name);
   announceLater(flash, takeFlash());
   const month = info.length ? formatInZone(info[0].moment.start, info[0].moment.fragments[0].tzOffsetMinutes, { month: 'long' }) : '';
-  const landing = kept ? null : playLanding(trip, info.map((m) => ({ art: m.art, place: m.place })), subtitle, info[0]?.mood, month);
+  // the landing shows the postcards (scene pictures), never the raw photos; pictures still being made swap in as they arrive
+  const landing = kept ? null : playLanding(trip, info.map((m) => ({ art: m.still ? `url('${blobUrl(m.still)}')` : svgUrl(landscapeSVG(seedOf(m.id), m.mood)), place: m.place })), subtitle, info[0]?.mood, month);
   onLeaveShown(() => landing?.finish());
   // the stop on screen first, then outward from it
   const here = Math.max(0, kept ? info.findIndex((m) => m.id === kept.momentId) : (renderRoute.lastAt?.[trip.id] ?? info.length - 1));
@@ -386,6 +387,7 @@ function makeStills(trip, todo, pins, info, lands, sheet, reveals) {
         const url = URL.createObjectURL(blob), fresh = h('span', { class: 'art art-still', style: `background-image:url('${url}')` });
         art.after(fresh); fresh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced() ? 1 : 900, fill: 'forwards' }).onfinish = () => { art.remove(); };
         info[i].art = `url('${url}')`;
+        document.querySelectorAll(`.landing-tile[data-m="${i}"]`).forEach((tile) => { tile.style.backgroundImage = `url('${url}')`; });
         pins[i].classList.add('has-still');
         // the drawn hills around the stop give way to a piece of the scene itself
         const land = lands[i], cut = land?.querySelector('.land-cut');
