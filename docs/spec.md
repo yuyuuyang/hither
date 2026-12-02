@@ -1,6 +1,6 @@
 # Spec: Hither v1
 
-**Status:** Define complete 2026-11-30. Updated 2026-12-01 to match what was chosen and built in Develop: a painted route home, a moment sealed into its postcard when you leave (ADR-0007), each postcard opening as a 3D paper scene in the route's look, trips as mail arriving home. The ADR for the route and scenes (0006) is still a draft. Terms in bold are defined in [GLOSSARY.md](../GLOSSARY.md). Accepted decisions are in [docs/decisions/](decisions/). Background is in [docs/research/](research/); design explorations and prototypes are in [docs/develop/](develop/).
+**Status:** Define complete 2026-11-30. Updated 2026-12-01 to match what was chosen and built in Develop: a painted route home, a moment sealed into its postcard when you leave (ADR-0007), each postcard opening as a 3D paper scene in the route's look, trips as stacks of their postcards. The ADR for the route and scenes (0006) is still a draft. Terms in bold are defined in [GLOSSARY.md](../GLOSSARY.md). Accepted decisions are in [docs/decisions/](decisions/). Background is in [docs/research/](research/); design explorations and prototypes are in [docs/develop/](develop/).
 
 ## Problem
 
@@ -50,7 +50,7 @@ Solo travellers capture what strikes them during a trip (photos, things people s
 
 ### Trips
 
-- **R15. Several trips per phone.** The app opens on the last **Trip**. "Trips" shows them as mail arriving home: an opened envelope per trip in a letter rack, its postcards peeking out, stamped and postmarked; tapping one plays its landing, then its route. "Turn over" lets a trip be renamed or removed from this phone (confirmed; it cannot be undone). A new trip is named on the capture sheet ("Where are you going?"). Each **Fragment** belongs to one **Trip**. (A shelf of journals is built as an alternative to compare.)
+- **R15. Several trips per phone.** The app opens on the last **Trip**. "Trips" shows each as a small fanned stack of its own postcards with its name and month; tapping one plays its landing, then its route. "Edit" shows "Remove" under each trip, which asks once (it is deleted from this phone and cannot be undone). A new trip is named on the capture sheet ("Where are you going?"). Each **Fragment** belongs to one **Trip**.
 - **R16. Demo trip.** A **Trip** built from the student's own Japan trip (8–15 **Fragments** across 4–6 places and days), added through the app itself (R3, R4), so testers can try looking back at a trip with many **Moments**.
 - **R17. Testing on one phone.** All testing happens on the student's phone: each tester starts their own **Trip** to capture, and looks back at the demo trip.
 
