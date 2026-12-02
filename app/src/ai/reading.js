@@ -17,7 +17,7 @@ export function setConsent(v) { try { localStorage.setItem(KEY, v); } catch { /*
 /** Readings older than this (before the AI named things for the scene) are asked for once more. */
 export const READING_VERSION = 2;
 // with on-the-fly pieces switched on, readings made without them are asked for once more
-export const waiting = (fragments, custom = customPieces()) => fragments.filter((f) => READ_TYPES.includes(f.type) && (!f.aiResult || (f.aiResult.version || 1) < READING_VERSION || (custom && !f.aiResult.customAsked)) && !f.private && !f.hidden
+export const waiting = (fragments, custom = customPieces()) => fragments.filter((f) => READ_TYPES.includes(f.type) && (!f.aiResult || (f.aiResult.version || 1) < READING_VERSION || (custom && !f.aiResult.customAsked) || (f.type === 'image' && f.imageKind === 'object' && !('outline' in f.aiResult))) && !f.private && !f.hidden
   && (f.type !== 'image' || f.file) && (f.type === 'image' || (f.text || '').trim()) && (f.aiTries || 0) < MAX_TRIES);
 
 const toBase64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });

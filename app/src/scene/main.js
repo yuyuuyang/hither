@@ -65,6 +65,17 @@ const no = `No. ${String(index + 1).padStart(2, '0')}`;
 const byType = (t) => M.fragments.filter((f) => f.type === t);
 const words = byType('reflection'), quotes = byType('quote'), senses = byType('sense'), sounds = byType('sound');
 const photos = await Promise.all(byType('image').filter((f) => f.file).map(async (f) => ({ f, img: await createImageBitmap(f.file).catch(() => null) })));
+// indoors, the room is made from the place's own photo: the first scene photo hangs as the back wall, and the room
+// takes its colours (the AI's palette): a dark warm wall, a deep wooden floor, a cloth striped in its brightest colours
+const lum = (c) => { const n = parseInt(c.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255); };
+const sat = (c) => { const n = parseInt(c.slice(1), 16), v = [n >> 16, (n >> 8) & 255, n & 255]; return Math.max(...v) - Math.min(...v); };
+const ROOM = (() => {
+  const cs = [...new Set(aiColours.map((c) => c.toLowerCase()))];
+  const dark = [...cs].sort((a, b) => lum(a) - lum(b))[0] || '#5e3c25';
+  const bright = [...cs].sort((a, b) => sat(b) - sat(a)).slice(0, 3);
+  return { wall: P2.mix('#e8d9bd', dark, cs.length ? 0.72 : 0.1), wood: P2.mix('#a87a50', dark, cs.length ? 0.55 : 0), cloth: bright.length ? bright : ['#8a3a2c', '#c4963f', '#3f4c6b'] };
+})();
+const wallPhoto = photos.find((x) => x.img && x.f.imageKind !== 'object');
 document.title = `${place} - Hither`;
 
 // ------------------------------------------------------------------------------------------------- the world
@@ -99,15 +110,16 @@ const RIVER_Z = (x) => -10.6 + Math.sin(x / 11 + 0.8) * 0.9;
 H.printGround(({ g, ppu, X, Z, washes, drifts, rnd }) => {
   if (INDOOR) {
     // a wooden floor of printed boards, warm, with a soft rug under the pieces
-    const wood = P2.mix('#b98f62', P.sun, 0.15);
+    const wood = ROOM.wood;
     g.fillStyle = wood; g.fillRect(X(-70), Z(-20), X(70) - X(-70), Z(30) - Z(-20));
     for (let z = -20, k = 0; z < 30; z += 1.6, k++) {
       g.fillStyle = P2.rgba(P2.shade(wood, k % 2 ? -0.08 : 0.05), 0.9); g.fillRect(X(-70), Z(z), X(70) - X(-70), 1.5 * ppu);
       g.strokeStyle = P2.rgba('#6b4a33', 0.35); g.lineWidth = 0.05 * ppu; g.beginPath(); g.moveTo(X(-70), Z(z)); g.lineTo(X(70), Z(z)); g.stroke();
       for (let x = -70 + (k % 3) * 4; x < 70; x += 9 + rnd() * 6) { g.beginPath(); g.moveTo(X(x), Z(z)); g.lineTo(X(x), Z(z + 1.6)); g.stroke(); }
     }
-    g.fillStyle = P2.rgba(P.hills[1], 0.55); g.fillRect(X(-24), Z(-6), X(24) - X(-24), Z(6) - Z(-6));
-    g.strokeStyle = P2.rgba('#fbf7ef', 0.7); g.lineWidth = 0.25 * ppu; g.strokeRect(X(-23), Z(-5), X(23) - X(-23), Z(5) - Z(-5));
+    // a woven cloth striped in the photo's brightest colours, like the tablecloths
+    for (let k = 0, z = -6; z < 6; z += 0.9, k++) { g.fillStyle = P2.rgba(ROOM.cloth[k % ROOM.cloth.length], 0.85); g.fillRect(X(-24), Z(z), X(24) - X(-24), 0.9 * ppu); }
+    g.strokeStyle = P2.rgba('#fbf7ef', 0.35); g.lineWidth = 0.06 * ppu; for (let x = -24; x <= 24; x += 0.6) { g.beginPath(); g.moveTo(X(x), Z(-6)); g.lineTo(X(x), Z(6)); g.stroke(); }
   } else if (BEACH || CITY) {
     const base = BEACH ? '#e9d7ae' : '#b9b1a3';
     washes(BEACH ? ['#efe0bc', '#e4cfa2', '#efe0bc', '#f3e8cc'] : ['#bdb5a6', '#aea596', '#c4bcae', '#b2aa9b']);
@@ -199,12 +211,21 @@ for (const x of INDOOR || BEACH || CITY ? [] : [-44, -37, 38, 46]) H.popup(tree(
 
 // indoors: a room. A cream back wall with a window onto soft hills, a shelf of pots, a table and a warm lamp.
 if (INDOOR) {
-  const wall = P2.mix('#efe4cc', P.sky[0], 0.25);
+  const wall = ROOM.wall;
   H.popup(P2.shape.rect(150, 24), (Pc) => {
     const { g } = Pc;
     Pc.gradient(P2.shade(wall, 0.04), P2.shade(wall, -0.08), Math.PI / 2);
     Pc.marks('dot', { color: P2.shade(wall, -0.25), alpha: 0.18, size: 0.02, density: 0.3 });
-    for (const wx of [-30, 0, 30]) {   // windows onto the Moment's own hills
+    if (wallPhoto) {
+      // the place's own photo, hung large in a dark wooden frame in the middle of the wall
+      const img = wallPhoto.img, H2 = 15, W2 = Math.min(40, H2 * img.width / img.height), x0 = -W2 / 2, y0 = 5.5;
+      Pc.layer((gg) => { gg.fillRect(x0 - 0.9, y0 - 0.9, W2 + 1.8, H2 + 1.8); }, P2.shade(ROOM.wood, -0.35), { depth: 1 });
+      Pc.draw(() => {
+        g.save(); g.translate(x0, y0 + H2); g.scale(1, -1);   // the card's units are y-up: draw the photo the right way up
+        g.drawImage(img, 0, 0, W2, H2); g.restore();
+      });
+    }
+    for (const wx of wallPhoto ? [-52, 52] : [-30, 0, 30]) {   // windows onto the Moment's own hills (to the sides when the photo hangs in the middle)
       Pc.layer((gg) => { gg.fillRect(wx - 6.5, 8, 13, 11); }, '#7a5236', { depth: 0.8 });
       Pc.draw(() => {
         const sky = g.createLinearGradient(0, 19, 0, 9); sky.addColorStop(0, P.sky[0]); sky.addColorStop(1, P.sky[1]);
@@ -245,6 +266,32 @@ const photoPaint = (img) => (Pc) => {
   Pc.innerShade('#6c5a44', { alpha: 0.15, blurPx: 6 }); Pc.rim();
 };
 for (const { f, img } of photos) {
+  if (INDOOR && wallPhoto && f === wallPhoto.f) continue;   // it hangs on the wall
+  // an object (a dish, a ticket, a cup) is cut out of its photo along the outline the AI traced: a paper cut-out
+  const outline = f.aiResult?.outline;
+  if (img && f.imageKind === 'object' && Array.isArray(outline) && outline.length >= 8) {
+    try {
+      const xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]);
+      const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+      const ar = ((bx1 - bx0) * img.width) / ((by1 - by0) * img.height), W3 = Math.min(10, Math.max(6.5, 5.5 * Math.sqrt(ar))), H3 = W3 / ar;   // a hand-sized cut-out, larger than the prints
+      const toCard = ([x, y]) => [((x - bx0) / (bx1 - bx0) - 0.5) * W3, (1 - (y - by0) / (by1 - by0)) * H3];
+      const pts = P2.fromDrawing((g) => { D.poly(g, outline.map(toCard)); }, { w: W3 + 0.4, h: H3 + 0.3, res: Math.max(20, 120 / H3), name: 'object cut-out' });
+      if (pts && pts.length >= 4) {
+        H.popup(pts, (Pc) => {
+          const { g } = Pc;
+          Pc.fill('#fbf7ef');
+          Pc.draw(() => {
+            // the whole photo, scaled so the outlined object fills the card; the cut keeps only the object
+            const sW = W3 / (bx1 - bx0), sH = H3 / (by1 - by0);
+            g.save(); g.translate(-W3 / 2 - bx0 * sW, H3 + by0 * sH); g.scale(1, -1);
+            g.drawImage(img, 0, 0, sW, sH); g.restore();
+          });
+          Pc.rim();
+        }, { ...nextSpot(), z: -3 - r() * 2 });
+        continue;
+      }
+    } catch (err) { console.warn('[scene] object cut-out skipped', err); }
+  }
   const ar = img ? img.width / img.height : 4 / 3, w = ar >= 1 ? 7.2 : 5, h = w / ar + 0.7;
   H.popup(P2.shape.rect(w, h), photoPaint(img), { ...nextSpot(), z: -7 - r() * 2 });
   void f;
@@ -395,7 +442,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => x.version || 1).join("")}${customPieces() ? "|custom" : ""}|${place}|v9`;   // v9: black pictures from hidden frames are remade
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v9`;   // v9: black pictures from hidden frames are remade
   // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
   // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
   // keeps its drawn hills).

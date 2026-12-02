@@ -4,7 +4,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import Anthropic from '@anthropic-ai/sdk';
 import {
-  cleanCustom,
+  cleanCustom, cleanOutline,
   createHandler, validateInput, validateOutput, validatePlaceOutput, buildUserContent, escapeForPrompt, cutAtWord, ReadError,
   MAX_TEXT_CHARS, MAX_IMAGE_BYTES, MAX_PLACE_NAME_CHARS, MODEL, PLACE_OUTPUT_SCHEMA, PLACE_SYSTEM_PROMPT,
 } from '../api/read.js';
@@ -182,7 +182,7 @@ test('a good text answer is returned cleaned: hex lowercased and expanded, no de
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, {
     mood: 'quiet joy', warmth: 0.7, energy: 0.3, conditions: ['calm'],
-    palette: ['#c8a27a', '#334455', '#aabbcc'], description: null, elements: [], setting: null, objectText: null, version: 2,
+    palette: ['#c8a27a', '#334455', '#aabbcc'], description: null, elements: [], setting: null, objectText: null, version: 2, outline: null,
   });
 });
 
@@ -371,4 +371,13 @@ test('custom pieces: only when asked; a bad outline is dropped, not the reading'
   assert.equal(cleanCustom({ ...piece, points: square.map(([x, y]) => [x / 20, y / 20]) }), null);   // too small to cut
   assert.equal(cleanCustom({ ...piece, place: 'moon' }), null);
   assert.equal(cleanCustom(null), null);
+});
+
+test('object outlines: kept for objects only, dropped if too small or too few points', () => {
+  const ring = Array.from({ length: 16 }, (_, i) => [0.5 + 0.35 * Math.cos(i / 16 * 6.283), 0.5 + 0.3 * Math.sin(i / 16 * 6.283)]);
+  assert.equal(cleanOutline(ring).length, 16);
+  assert.equal(cleanOutline(ring.map(([x, y]) => [0.5 + (x - 0.5) / 10, 0.5 + (y - 0.5) / 10])), null);
+  assert.equal(cleanOutline(ring.slice(0, 5)), null);
+  assert.equal(validateOutput({ ...goodAnswer, outline: ring, description: 'A plate.' }, { type: 'image', imageKind: 'scene' }).outline, null);
+  assert.equal(validateOutput({ ...goodAnswer, outline: ring, description: 'A plate.' }, { type: 'image', imageKind: 'object' }).outline.length, 16);
 });
