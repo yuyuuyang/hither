@@ -29,3 +29,6 @@ app/public/demo/
 
 # Saved AI readings on the dev server (this computer only)
 app/.reading-cache/
+
+# screenshots for the video: hold the student's photos and frames from reference videos
+docs/develop/video-assets/
