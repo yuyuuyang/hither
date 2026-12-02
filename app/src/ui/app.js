@@ -123,20 +123,21 @@ async function renderHome(root) {
       })),
       h('div', { class: 'start-actions' },
         h('button', { type: 'button', class: 'landing-enter', id: 'start-trip', onclick: () => go('/new') }, 'Start a trip'),
-        h('button', { type: 'button', class: 'link trips-edit', 'aria-pressed': 'false', onclick: () => setEditing(!editing()) }, 'Edit')),
+        h('button', { type: 'button', class: 'link trips-edit', hidden: true, onclick: () => setEditing(false) }, 'Done')),   // shown only while editing
     ),
   );
   setScreen(root, main, 'Your trips');
 
   // Press and hold a trip (about half a second) to edit, as on a phone's home screen: every stack wobbles gently and
-  // shows an × to remove it. A tap on a stack or on the paper, Done, or Escape ends it. Edit does the same from the keys.
+  // shows an × to remove it. A tap on a stack or on the paper, Done, or Escape ends it. From the keys: Delete on a
+  // focused trip asks to remove it.
   const editBtn = main.querySelector('.trips-edit');
   let held = false, timer = 0, down = null;
   function editing() { return main.classList.contains('editing'); }
   function setEditing(on) {
     main.classList.toggle('editing', on);
     main.querySelectorAll('.trip-x').forEach((b) => { b.hidden = !on; });
-    editBtn.setAttribute('aria-pressed', String(on)); editBtn.textContent = on ? 'Done' : 'Edit';
+    editBtn.hidden = !on;
   }
   main.addEventListener('pointerdown', (e) => {
     const open = e.target.closest('.trip-open'); if (!open) return;
@@ -148,7 +149,11 @@ async function renderHome(root) {
   main.addEventListener('pointerup', cancel); main.addEventListener('pointercancel', cancel);
   main.addEventListener('contextmenu', (e) => { if (e.target.closest('.trip-open')) e.preventDefault(); });   // no long-press menu on the link
   main.addEventListener('click', (e) => { if (editing() && !e.target.closest('.trip-open, .trip-x, .trips-edit, #start-trip')) setEditing(false); });
-  const onKey = (e) => { if (e.key === 'Escape' && editing()) setEditing(false); };
+  const onKey = (e) => {
+    if (e.key === 'Escape' && editing()) setEditing(false);
+    const open = (e.key === 'Delete' || e.key === 'Backspace') && document.activeElement?.closest?.('.trip-open');
+    if (open) { e.preventDefault(); open.parentElement.querySelector('.trip-x').click(); }
+  };
   addEventListener('keydown', onKey); onLeave(() => removeEventListener('keydown', onKey));
 }
 
