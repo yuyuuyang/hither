@@ -74,6 +74,19 @@ const P = (() => {
 })();
 const form = landformFor(M);   // the shape of the land: mountains, hills, plain, water or town, or indoors (a room)
 const INDOOR = form === 'indoors', BEACH = form === 'beach', CITY = form === 'city';
+// the layout follows what the photos and words show: what the AI saw in each photo, the person's words, the place's name
+// the Savannah demo keeps the layout it was rehearsed with (the student's choice, 2026-12-02); other trips follow their photos
+const CLASSIC = !!(await db.getTrip(Q.get('trip')).catch(() => null))?.demo;
+const SAID = `${momentName(M)} ${M.fragments.map((f) => f.text || '').join(' ')} ${reads.map((x) => x.description || '').join(' ')}`.toLowerCase();
+// still water (a lake, a pond) is a wide lake with its far shore; other water is the river; dry land has no water at all
+const LAKE = !CLASSIC && form === 'water' && /\b(lake|pond|lagoon|reservoir|loch|tarn)\b/.test(SAID) && !/\b(river|stream|creek|riverbank)\b/.test(momentName(M).toLowerCase());
+const STREAM = CLASSIC ? !INDOOR && !BEACH && !CITY : form === 'water' && !LAKE;
+const WILLOW = !CLASSIC && !INDOOR && /\b(willow|branch|branches|overhanging|canopy|bough|boughs)\b/.test(SAID);   // branches framing the view
+const BENCH = !CLASSIC && !INDOOR && /\bbench\b/.test(SAID);
+const PAGODA = !CLASSIC && !INDOOR && /\b(pagoda|temple|shrine)\b/.test(SAID);
+const SAVANNA = !CLASSIC && form === 'plain-mountains' && /\b(savann?ah|acacia|zebras?|safari|serengeti|maasai|masai|giraffes?|buffalo|wildebeest|antelopes?|elephants?|lions?|grassland|bushland)\b/.test(SAID);
+// dry land: the ridges stand further back, leaving open ground in front where the river would have run
+const BACK = !INDOOR && !BEACH && !CITY && !STREAM && !LAKE ? 6 : 0;
 const place = momentName(M), day = formatInZone(M.start, tz, { day: 'numeric', month: 'short' });
 const no = `No. ${String(index + 1).padStart(2, '0')}`;
 const byType = (t) => M.fragments.filter((f) => f.type === t);
@@ -188,9 +201,9 @@ H.printGround(({ g, ppu, X, Z, washes, drifts, rnd }) => {
   // grass marks
   g.strokeStyle = P2.rgba(P.hills[2], 0.35); g.lineWidth = 0.05 * ppu;
   for (let i = 0; i < 2600; i++) { const x = X(-64 + rnd() * 128), y = Z(-10 + rnd() * 38), l = (0.25 + rnd() * 0.4) * ppu; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 0.15 * ppu, y - l); g.stroke(); }
-  // the riverbank: a pale band the river runs along
-  g.fillStyle = P2.rgba(P.rim, 0.95); g.beginPath();
-  for (let x = -64; x <= 64; x += 1) g.lineTo(X(x), Z(RIVER_Z(x) - 3.2)); for (let x = 64; x >= -64; x -= 1) g.lineTo(X(x), Z(RIVER_Z(x) + 3.2)); g.closePath(); g.fill();
+  // the riverbank: a pale band the river runs along (only where there is a river)
+  if (STREAM) { g.fillStyle = P2.rgba(P.rim, 0.95); g.beginPath();
+  for (let x = -64; x <= 64; x += 1) g.lineTo(X(x), Z(RIVER_Z(x) - 3.2)); for (let x = 64; x >= -64; x -= 1) g.lineTo(X(x), Z(RIVER_Z(x) + 3.2)); g.closePath(); g.fill(); }
   }
   drifts((x, y) => { g.fillStyle = rnd() < 0.5 ? P2.rgba(P.hills[1], 0.25) : P2.rgba('#ffffff', 0.25); g.beginPath(); g.ellipse(x, y, 1.4 + rnd() * 2, 1 + rnd() * 1.2, rnd() * 3, 0, 7); g.fill(); }, { n: 2600 });
   if (!INDOOR) {
@@ -247,7 +260,7 @@ const ridgeOf = (f, w, h, seed) => {
     pts.push([w / 2, 0]); D.poly(g, pts);
   }, { w: w + 1, h: h * 1.05, res: 5, name: 'ridge' });
 };
-(INDOOR ? [] : BEACH ? [[-40, 9, 0, 150, 0.16], [-36, 6, 1, 140, 0.08]] : [[-40, 26, 0, 150, 0.16], [-32, 21, 0, 140, 0.04], [-25, 17, 1, 128, 0], [-19, 12.5, 2, 124, 0], [-13.6, 8, 3, 120, 0]]).forEach(([z, hgt, k, w, lift], n) => {
+(INDOOR ? [] : BEACH ? [[-40, 9, 0, 150, 0.16], [-36, 6, 1, 140, 0.08]] : LAKE ? [[-45, 15, 0, 170, 0.22], [-40.5, 10, 1, 160, 0.12]] : [[-40, 26, 0, 150, 0.16], [-32, 21, 0, 140, 0.04], [-25, 17, 1, 128, 0], [-19, 12.5, 2, 124, 0], [-13.6, 8, 3, 120, 0]]).forEach(([z0, hgt, k, w, lift], n) => { const z = z0 - (z0 > -30 ? BACK : BACK / 2);
   // in a town only the nearest row is rooftops; the rows behind stay low hills
   const ridge = H.popup(ridgeOf(rowForm(n), w, hgt * rowHeight(n), seedOf(M.id) + n + 1), (Pc) => {
     const c = CITY ? P2.mix(['#5b6178', '#4c5168', '#424760', '#383c52', '#2f3346'][n], P.hills[k], 0.15) : P.hills[k];
@@ -264,12 +277,38 @@ const ridgeOf = (f, w, h, seed) => {
 // small cut-paper trees on the nearest ridge line, as on the home route
 r = rng(seedOf(M.id) + 9);
 const tree = (s) => P2.fromDrawing((g) => { D.poly(g, [[-0.5 * s, 0], [0.5 * s, 0], [0, 2.3 * s]]); D.rect(g, -0.06 * s, 0, 0.12 * s, 0.4 * s); }, { w: s * 1.2, h: s * 2.4, name: 'tree' });
-for (let i = 0; i < (INDOOR || BEACH || CITY ? 0 : 22); i++) {
+if (LAKE) for (let i = 0; i < 70; i++) {   // the far shore: a dark line of trees along the water
+  const s = 0.7 + r() * 0.9, x = -72 + i * 2.1 + (r() - 0.5) * 1.2;
+  H.popup(tree(s), (Pc) => { Pc.fill(P2.shade(P.hills[3], -0.18)); }, { x, z: -37.2 - r() * 1.2, res: 0.4 });
+}
+const acacia = (s) => P2.fromDrawing((g) => { D.rect(g, -0.1 * s, 0, 0.2 * s, 1.5 * s); D.poly(g, [[-0.1 * s, 1.1 * s], [-0.7 * s, 1.75 * s], [-0.55 * s, 1.8 * s], [0, 1.3 * s]]); D.ell(g, 0, 1.85 * s, 1.7 * s, 0.38 * s); }, { w: s * 3.6, h: s * 2.4, name: 'acacia' });
+if (SAVANNA) for (let i = 0; i < 9; i++) {   // the savannah: a few flat-topped acacias standing far apart on the open plain
+  const far = i >= 5, s = far ? 1.3 + r() * 0.6 : 2 + r() * 0.9, x = far ? -50 + (i - 5) * 26 + (r() - 0.5) * 8 : -46 + i * 24 + (r() - 0.5) * 8;
+  H.popup(acacia(s), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.04), P2.shade(P.hills[3], -0.16), 0); Pc.rim(); }, { x, z: (far ? -21 - r() * 3 : -12 - r() * 3) - BACK / 2, sway: 0.2 });
+}
+for (let i = 0; i < (INDOOR || BEACH || CITY || LAKE || SAVANNA ? 0 : 22); i++) {
   const far = i >= 14, s = far ? 0.9 + r() * 0.8 : 1.2 + r() * 1.6, x = -60 + (far ? (i - 14) * 16 : i * 9) + (r() - 0.5) * 6;
-  const z = far ? -22 - r() * 2 : -13 - r() * 2.5;
+  const z = (far ? -22 - r() * 2 : -13 - r() * 2.5) - BACK;
   SKYLINE.push(...[].concat(H.popup(tree(s), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.06), P2.shade(P.hills[3], -0.12), 0); Pc.rim(); }, { x, z, cross: true, sway: 0.3 })).map((h) => h.group));
 }
-for (const x of INDOOR || BEACH || CITY ? [] : [-44, -37, 38, 46]) H.popup(tree(1.6 + r() * 0.8), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.04), P2.shade(P.hills[3], -0.14), 0); Pc.rim(); }, { x, z: 2 + r() * 3, cross: true, sway: 0.35 });
+for (const x of INDOOR || BEACH || CITY || LAKE || SAVANNA ? [] : [-44, -37, 38, 46]) H.popup(tree(1.6 + r() * 0.8), (Pc) => { Pc.gradient(P2.shade(P.hills[3], 0.04), P2.shade(P.hills[3], -0.14), 0); Pc.rim(); }, { x, z: 2 + r() * 3, cross: true, sway: 0.35 });
+// what the photos show, in paper: willow branches framing the view, a bench facing the water, a pagoda on the far shore
+const willow = (dir, reach, seed) => { const wr = rng(seed); return P2.fromDrawing((g) => {
+  D.poly(g, [[-0.7, 0], [0.7, 0], [0.5, 8.5], [dir * 2.5, 12.6], [dir * reach, 14.2], [dir * reach, 14.7], [dir * 2.5, 13.3], [-0.4 * dir, 9.4], [-0.6, 0]]);   // trunk and its long arching branch
+  // hanging fronds: chains of small leaves, longer towards the middle of the branch, swaying a little as they fall
+  for (let x = 1.4; x < reach - 0.3; x += 0.7 + wr() * 0.5) {
+    const top = 12.9 + (x / reach) * 1.5, len = 2.5 + Math.sin((x / reach) * Math.PI) * 5 + wr() * 2.5, bend = (wr() - 0.5) * 0.8;
+    for (let y = 0, k = 0; y < len; y += 0.38, k++) { const t = y / len, w = 0.42 * (1 - t * 0.45); D.ell(g, dir * x + bend * t * t + (k % 2 ? 0.22 : -0.22) * (1 - t * 0.5), top - y, w, 0.5); }
+  }
+}, { w: reach * 2 + 3, h: 16, name: 'willow' }); };
+if (WILLOW) {
+  H.popup(willow(1, 17, seedOf(M.id) + 41), (Pc) => { Pc.gradient(P2.mix(P.hills[2], '#9aab5a', 0.35), P2.shade(P.hills[3], -0.12), Math.PI / 2); }, { x: -30, z: -3, sway: 0.25 });
+  H.popup(willow(-1, 10, seedOf(M.id) + 43), (Pc) => { Pc.gradient(P2.mix(P.hills[2], '#9aab5a', 0.3), P2.shade(P.hills[3], -0.1), Math.PI / 2); }, { x: 31, z: -5, sway: 0.25 });
+}
+if (BENCH) H.popup(P2.fromDrawing((g) => { D.rect(g, -2.4, 1, 4.8, 0.28); D.rect(g, -2.4, 1.75, 4.8, 0.3); D.rect(g, -2.4, 2.35, 4.8, 0.3); for (const x of [-2.1, 1.9]) { D.rect(g, x, 0, 0.22, 2.7); } }, { w: 5, h: 2.8, name: 'bench' }),
+  (Pc) => { Pc.gradient('#6a5440', '#4e3c2c', 0); Pc.rim(); }, { x: 17, z: LAKE ? -10 : -3, yaw: 0.08 });
+if (PAGODA) H.popup(P2.fromDrawing((g) => { for (let i = 0; i < 4; i++) { const y = i * 1.5, w = 2.6 - i * 0.45; D.rect(g, -w * 0.55, y, w * 1.1, 1.1); D.poly(g, [[-w - 0.5, y + 1], [w + 0.5, y + 1], [w * 0.6, y + 1.55], [-w * 0.6, y + 1.55]]); } D.rect(g, -0.08, 6, 0.16, 1.4); }, { w: 7, h: 7.6, name: 'pagoda' }),
+  (Pc) => { Pc.fill(P2.mix(P.hills[1], P.sky[0], 0.45)); }, { x: -24, z: LAKE ? -38.6 : -30, res: 0.4 });
 
 // a restaurant's back wall at night, after the place's photo: dark paint, yellow-on-black wax-print panels, a tufted
 // banquette along the bottom, a band of blue printed cloth, a fringe of thatch at the top, and the photo framed in the middle
@@ -603,7 +642,7 @@ const CUSTOMS = customPieces() && !INDOOR ? reads.map((x) => x.custom).filter(Bo
 // and the AI's own traced animal (or thing) on the ground stands in for the generic grazers
 const SKIP = new Set([...(INDOOR || CUSTOMS.some((c) => c.place === 'ground' || c.place === 'water') ? ['animals'] : []), ...(DINING ? ['pottery', 'fire', 'books'] : []), ...(GOLDEN ? ['sun'] : [])]);
 // a restaurant is built from its photo: no library pieces
-addPieces(H, lifeLater, DINING || QUIET ? [] : ELEMENTS.filter((e) => !SKIP.has(e)), { P, r: rng(seedOf(M.id) + 77), ink: INK, RIVER_Z, customs: CUSTOMS, indoor: INDOOR });
+addPieces(H, lifeLater, DINING || QUIET ? [] : ELEMENTS.filter((e) => !SKIP.has(e)), { P, r: rng(seedOf(M.id) + 77), ink: INK, RIVER_Z: LAKE ? () => -8.5 : RIVER_Z, customs: CUSTOMS, indoor: INDOOR });   // by a lake, the pieces stand on its near shore
 document.documentElement.dataset.elements = [...ELEMENTS, ...CUSTOMS.map((c) => `custom:${c.name}`)].join(' ');   // for checking which pieces a scene has
 
 H.start();
@@ -611,7 +650,7 @@ H.start();
 // ------------------------------------------------------------------------------------------------- movement
 // The river: a strip of printed paper laid on the bank, its pattern flowing slowly; speed and glints follow the mood.
 const THREE = H.THREE;
-const FLOW = { calm: 0.035, fresh: 0.06, warm: 0.025, blue: 0.02 }[mood] ?? 0.035;
+const FLOW = (LAKE ? 0.25 : 1) * ({ calm: 0.035, fresh: 0.06, warm: 0.025, blue: 0.02 }[mood] ?? 0.035);   // a lake barely moves
 const water = (() => {
   const c = document.createElement('canvas'); c.width = 512; c.height = 64; const g = c.getContext('2d');
   const deep = P.river ? P.river[0] : P2.mix(P2.mix(P.sky[1], '#6f93ab', 0.55), P.hills[3], 0.2), light = P.river ? P.river[1] : P2.mix(P.sky[0], '#ffffff', 0.55);
@@ -629,7 +668,20 @@ if (BEACH) {
   foam.rotation.x = -Math.PI / 2; foam.position.set(0, 0.05, -12.2); H.scene.add(foam);
   H.onStep((t) => { foam.position.z = -12.2 + Math.sin(t * 0.8) * 0.5; water.offset.y = (water.offset.y + 0.0008) % 1; });
 }
-if (!INDOOR && !BEACH && !CITY) {
+if (LAKE) {
+  // the lake: a wide, still printed sheet from the near shore to the far trees, a pale cut edge along the near shore
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), lr = rng(seedOf(M.id) + 6);
+  const deep = P2.mix(P2.mix(P.sky[1], '#7d9aa8', 0.4), P.hills[2], 0.18), light = P2.mix(P.sky[0], '#ffffff', 0.5);
+  const grad = g.createLinearGradient(0, 0, 0, 256); grad.addColorStop(0, P2.mix(deep, light, 0.55)); grad.addColorStop(1, deep); g.fillStyle = grad; g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 90; i++) { g.fillStyle = P2.rgba(light, 0.25 + lr() * 0.35); const y = lr() * 256; g.fillRect(lr() * 512, y, 30 + lr() * 140, 0.8 + (y / 256) * 1.2); }   // still water: long faint streaks
+  const still = new THREE.CanvasTexture(c); still.wrapS = THREE.RepeatWrapping; still.repeat.set(3, 1); still.colorSpace = THREE.SRGBColorSpace;
+  const lake = new THREE.Mesh(new THREE.PlaneGeometry(170, 26), new THREE.MeshLambertMaterial({ map: still }));
+  lake.rotation.x = -Math.PI / 2; lake.position.set(0, 0.03, -25); lake.receiveShadow = true; H.scene.add(lake);
+  H.onStep((t, dt) => { still.offset.x -= dt * 0.004; });
+  const edge = new THREE.Mesh(new THREE.PlaneGeometry(170, 0.2), new THREE.MeshLambertMaterial({ color: '#fbf7ef' }));
+  edge.rotation.x = -Math.PI / 2; edge.position.set(0, 0.04, -12); H.scene.add(edge);
+}
+if (STREAM) {
   const geo = new THREE.PlaneGeometry(132, 4.4, 264, 1), pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i); pos.setY(i, pos.getY(i) - (RIVER_Z(x) + 10.6)); }
   geo.rotateX(-Math.PI / 2); geo.translate(0, 0.03, -10.6);
@@ -649,7 +701,7 @@ const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: 3.6, see
 if (INDOOR) life.motes({ count: 70, colors: ['#fbf1d8', '#f3e2b8'], size: [0.02, 0.03], speed: [0.04, 0.1], rise: 0.02, height: [0.5, 3], near: 14, day: 1, night: 0.6 });   // dust in the lamplight
 else if (!CITY) life.flock({ size: 5, every: mood === 'warm' ? 9 : 14, cross: 16, height: 3.4, span: 70, colors: ['#4a4038', '#5a5048'], day: 1, night: 1.6 });
 if (!INDOOR) life.cloudShadows({ count: 4, alpha: 0.1, speed: 0.4, day: 1, night: 0 });
-if (!INDOOR && !CITY) life.mist({ count: 8, y: 1.2, alpha: 0.12, color: P.sky[0], day: 0.7, night: 1.3 });
+if (!INDOOR && !CITY) life.mist({ count: LAKE ? 16 : 8, y: 1.2, alpha: LAKE ? 0.2 : 0.12, color: P.sky[0], day: 0.7, night: 1.3 });
 life.motes({ count: 22, colors: ['#fff6c8', '#ffe7a0'], glow: 0.8, size: [0.025, 0.04], height: [0.3, 1.8], near: 14, day: 0, night: 1 });   // fireflies at evening
 if (INDOOR) { /* the room keeps its dust only */ } else if (mood === 'fresh') {
   life.flyers({ count: 6, colors: ['#f4e3a0', '#f7f1e2', '#e9c8c8'], size: 0.24, day: 1, night: 0 });
@@ -699,7 +751,7 @@ addEventListener('keydown', (e) => {
 // the pieces rise once the scene is on screen; Fold it back presses them flat, then the scene closes
 H.cue(0.35, () => H.setOpen(true));
 if (SNAP) {
-  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v16`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
+  const key = `${M.fragments.map((f) => f.id).join(',')}|read${readOf(M).map((x) => `${x.version || 1}${x.outline ? "o" : ""}`).join("")}${customPieces() ? "|custom" : ""}|${place}|v17`;   // v9: black pictures from hidden frames are remade; v10: sunset light, traced animals
   // A browser may skip drawing a frame it thinks nobody sees, which would save an empty (black) picture: check the
   // picture has the scene's light paper in it before sending, and try again for a while; then give up (the route
   // keeps its drawn hills).
